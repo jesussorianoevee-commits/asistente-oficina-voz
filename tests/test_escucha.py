@@ -14,12 +14,15 @@ escucha_mod = try_import("backend.agents.escucha")
 class TestEscuchaContrato(unittest.TestCase):
     """Invariantes del contrato Frontend -> Escucha -> Arquitecto."""
 
-    def test_escucha_solo_agrega_locale_es_mx(self):
+    def test_escucha_solo_agrega_locale_es_mx_y_contexto_opcional(self):
         for scenario in load_contract_examples():
             fr = scenario["frontend_request"]
             ar = scenario["to_arquitecto"]
             with self.subTest(scenario=scenario["name"]):
-                self.assertEqual(ar, {**fr, "locale": "es-MX"})
+                without_ctx = {k: v for k, v in ar.items() if k != "context"}
+                self.assertEqual(without_ctx, {**fr, "locale": "es-MX"})
+                if "context" in ar and ar["context"] is not None:
+                    self.assertEqual(set(ar["context"]), {"last_question", "last_transcript"})
 
     def test_escucha_preserva_mode_y_transcript_sin_alterar(self):
         for scenario in load_contract_examples():

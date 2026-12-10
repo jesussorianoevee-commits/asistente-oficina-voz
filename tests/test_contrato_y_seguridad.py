@@ -154,5 +154,39 @@ class TestSinSecretosEnRepo(unittest.TestCase):
                 )
 
 
+class TestSeguridadFrontendEstatica(unittest.TestCase):
+    """Regresión XSS y credenciales en navegador sobre frontend/**."""
+
+    def test_frontend_sin_sinks_xss_ni_eval(self):
+        frontend_dir = REPO_ROOT / "frontend"
+        if not frontend_dir.exists():
+            self.skipTest("frontend/ aún no existe en esta rama")
+
+        forbidden = [
+            ("innerHTML", re.compile(r"\.innerHTML\b")),
+            ("outerHTML", re.compile(r"\.outerHTML\b")),
+            ("document.write", re.compile(r"\bdocument\.write\s*\(")),
+            ("eval", re.compile(r"\beval\s*\(")),
+            ("new Function", re.compile(r"\bnew\s+Function\s*\(")),
+        ]
+        for path in frontend_dir.rglob("*"):
+            if path.suffix.lower() not in {".js", ".html"} or not path.is_file():
+                continue
+            content = path.read_text(encoding="utf-8")
+            for label, pattern in forbidden:
+                with self.subTest(file=path.name, check=label):
+                    self.assertIsNone(
+                        pattern.search(content),
+                        f"Patrón peligroso ({label}) detectado en {path.relative_to(REPO_ROOT)}",
+                    )
+
+    def test_frontend_usa_credentials_same_origin(self):
+        app_js = REPO_ROOT / "frontend" / "app.js"
+        if not app_js.exists():
+            self.skipTest("frontend/app.js aún no existe en esta rama")
+        content = app_js.read_text(encoding="utf-8")
+        self.assertIn('credentials: "same-origin"', content)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
 """Pruebas de contrato, cálculo, dictado literal y atomicidad para Constructor."""
 import io
 import unittest
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from tests.fixtures import (
     DEMO_EXPECTED,
@@ -10,6 +12,7 @@ from tests.fixtures import (
 )
 
 constructor_mod = try_import("backend.agents.constructor")
+exports_mod = try_import("backend.agents.exports")
 openpyxl_mod = try_import("openpyxl")
 
 
@@ -103,6 +106,30 @@ class TestConstructorIntegracion(unittest.TestCase):
                 res = self._call_constructor(plan)
                 self.assertEqual(res["status"], "error")
                 self.assertEqual(res["changes"], [])
+
+
+@unittest.skipUnless(
+    exports_mod is not None and openpyxl_mod is not None,
+    "Pendiente: backend/agents/exports.py y openpyxl",
+)
+class TestIntegridadXmlXlsx(unittest.TestCase):
+    """Regresión SEG-006: el XML de hojas XLSX no debe emitir prefijos ns0:."""
+
+    def test_xlsx_con_formulas_no_contiene_prefijo_ns0(self):
+        sheets = {
+            "Ventas": {"A1": "Sucursal", "B1": "Importe", "A2": "Centro", "B2": 120},
+            "Presupuesto": {"A1": "Sucursal", "B1": "Importe", "A2": "Centro", "B2": 110},
+            "Resumen": {"A1": "Sucursal", "B1": "Ventas", "C1": "Presupuesto", "D1": "Desviación",
+                        "A2": "Centro", "B2": 120, "C2": 110, "D2": 10},
+        }
+        formulas = {"Resumen": {"D2": "=B2-C2"}}
+        raw = exports_mod.export_file("xlsx", sheets, 1, formulas=formulas, summary_sheet="Resumen")
+        with ZipFile(io.BytesIO(raw)) as zf:
+            for name in zf.namelist():
+                if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
+                    xml_bytes = zf.read(name)
+                    ElementTree.fromstring(xml_bytes)
+                    self.assertNotIn(b"ns0:", xml_bytes, f"Prefijo ns0: detectado en {name} (SEG-006)")
 
 
 if __name__ == "__main__":
