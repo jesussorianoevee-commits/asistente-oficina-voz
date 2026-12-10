@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oficina por voz</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Oficina por voz</h1>
+      <p>Analiza ventas por sucursal, corrige cifras y descarga archivos editables.</p>
+    </header>
+    <section aria-labelledby="session-title">
+      <h2 id="session-title">Sesión de trabajo</h2>
+      <form id="session">
+        <label for="session-id">Identificador de sesión</label>
+        <input id="session-id" required autocomplete="off" spellcheck="false">
+        <label for="revision">Revisión actual del libro</label>
+        <input id="revision" type="number" required min="0" step="1" value="0">
+        <button>Conectar sesión</button>
+      </form>
+    </section>
+    <section aria-labelledby="command-title">
+      <h2 id="command-title">Solicitar un trabajo</h2>
+      <form id="command">
+        <fieldset id="controls" disabled>
+          <legend>Entrada</legend>
+          <label for="mode">Modo</label>
+          <select id="mode">
+            <option value="command">Comando</option>
+            <option value="dictation">Dictado en la celda activa</option>
+          </select>
+          <button id="microphone" type="button" aria-pressed="false">Micrófono</button>
+          <label for="transcript">Solicitud</label>
+          <textarea id="transcript" rows="3" required></textarea>
+          <button id="send">Enviar solicitud</button>
+          <button id="retry" type="button" hidden>Reintentar solicitud</button>
+        </fieldset>
+      </form>
+      <label class="toggle"><input id="narration" type="checkbox" checked> Leer respuestas en voz alta</label>
+      <p id="voice-status" role="status">Activa el micrófono para enviar comandos por voz. Di «Pausa el micrófono» para detenerlo.</p>
+      <p>Por ejemplo, «Compara las ventas con el presupuesto por sucursal».</p>
+    </section>
+    <section aria-labelledby="result-title">
+      <h2 id="result-title">Resultado</h2>
+      <p id="status" role="status" aria-atomic="true">Conecta una sesión para empezar.</p>
+      <p id="active"></p>
+      <ul id="details"></ul>
+    </section>
+    <section aria-labelledby="files-title">
+      <h2 id="files-title">Archivos para descargar</h2>
+      <ul id="artifacts"></ul>
+    </section>
+  </main>
+</body>
+</html>
