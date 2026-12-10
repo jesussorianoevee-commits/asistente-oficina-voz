@@ -16,19 +16,22 @@ Cualquier cambio al contrato: revisión de Humberto + Codex + Claude, y se actua
 5. `artifacts[].revision` == `revision` de la respuesta, y XLSX/DOCX de la demo salen de la misma.
 6. Narrador solo agrega `speech` (y quita `session_id`); con `needs_clarification` el `speech` contiene la pregunta.
 
-## Huecos del contrato (necesitan decisión antes de codificar)
+## Decisiones propuestas v1.1 (default de Claude; Humberto + Codex confirman o cambian)
 
-| # | Hueco | Propuesta |
+Compatibles hacia atrás con v1: solo agregan una operación (`set_formula`) y un argumento opcional (`literal`). Cada una tiene escenario en `ejemplos-v1.json` (marcados `proposed`).
+
+| # | Hueco | Decisión por default |
 |---|---|---|
-| 1 | **Fórmulas:** `set_cell` solo trae `value`; el doc dice que las fórmulas pasan por "una operación explícita" pero no está en la lista. | Agregar `set_formula {sheet,cell,formula}`; el backend valida contra lista blanca de funciones (SUMA, PROMEDIO, SI, BUSCARV) y rechaza referencias a otros libros. |
-| 2 | **Dictado:** Constructor no recibe `mode`, así que no sabe que debe guardar literal. | Arquitecto agrega `args.literal: true` en `set_cell` cuando `mode=="dictation"` (ejemplo `dictation_literal`). |
-| 3 | **openpyxl convierte en fórmula cualquier string que empiece con `=`.** Un dictado "=SUMA(A1:A3)" o "=cmd|..." se vuelve fórmula. | Con `literal`, escribir con `cell.data_type = "s"` (o `quotePrefix`). Antigravity: prueba de regresión. |
-| 4 | **openpyxl no calcula.** La narración necesita `D2 = 10` en vivo y el XLSX guardado no trae valores cacheados. | Humberto decide: (a) motor propio en Python que espeja las fórmulas del reporte (rápido, solo `build_report`), o (b) LibreOffice headless para recalcular al exportar (verifica fórmulas reales, pero pesa en Render free). Para 1 día recomiendo (a) + verificar el XLSX con LibreOffice solo en la prueba final. |
-| 5 | `describe_workbook` devuelve… ¿qué? `results[]` solo tiene `{label,sheet,cell,value}`. | Una entrada por hoja: `{label:"Presupuesto: 3 sucursales, A1:B4", sheet, cell:"A1", value:null}`. |
-| 6 | Códigos de error: solo existe `REVISION_CONFLICT`. | Lista propuesta (ya en el validador): `INVALID_OPERATION, UNKNOWN_SHEET, INVALID_CELL, NOTHING_TO_UNDO, SESSION_NOT_FOUND, FORBIDDEN, BAD_REQUEST`. |
-| 7 | `operations` con varias operaciones: ¿atómico? ¿una revisión? | Atómico: o se aplican todas o ninguna; +1 de revisión por solicitud, no por operación. |
-| 8 | `value` sin tipo: "ciento diez" vs `110` vs `"110"`. | El Arquitecto entrega número JSON cuando es número. Si la transcripción de un número es dudosa, `clarify` ("¿dijiste 5,000?"), nunca adivinar (riesgo del plan original). |
-| 9 | `set_cell` con el mismo valor que ya tiene. | `status: ok`, `changes: []`, sin subir revisión; Narrador dice "ya estaba en 110". |
+| 1 | Fórmulas sin operación | Nueva op `set_formula {sheet,cell,formula}`. Lista blanca **en inglés**: `SUM AVERAGE IF VLOOKUP MAX MIN COUNT`. Sin `[` (libros externos), máx. 500 caracteres. Referencia: `formula_ok()` en `check_examples.py`. Rechazo → `INVALID_OPERATION`. `changes.after` lleva el texto de la fórmula; el valor calculado va en `results`. |
+| 1b | **Nombres de función:** el `.xlsx` guarda `SUM`, no `SUMA`; `=SUMA()` escrito con openpyxl sale como error en Excel (el programa lo traduce solo al mostrarlo). | Arquitecto traduce lo que se dijo ("suma", "promedio", "si") a inglés. Narrador siempre habla en español. |
+| 2 | Dictado: Constructor no recibe `mode` | Arquitecto pone `args.literal: true` en `set_cell` cuando `mode=="dictation"`. |
+| 3 | openpyxl vuelve fórmula todo texto que empiece con `=` | Con `literal`, escribir con `cell.data_type = "s"`. Antigravity: prueba de regresión con `"=SUMA(A1:A3)"` y `"=2+2"`. |
+| 4 | openpyxl no calcula; la voz necesita el valor al instante | Motor propio en Python que evalúa solo la lista blanca sobre los valores del libro (para la demo basta SUM/resta/IF). El `.xlsx` se verifica con LibreOffice solo en la prueba final. `# ponytail:` evaluador limitado; cambiar a LibreOffice headless si se amplía la lista. |
+| 5 | Forma de `describe_workbook` | Una entrada de `results` por hoja: `{label:"Hoja: N sucursales, rango A1:B3", sheet, cell:"A1", value:null}`. No sube revisión. |
+| 6 | Códigos de error | `REVISION_CONFLICT` (documento maestro) + `INVALID_OPERATION, UNKNOWN_SHEET, INVALID_CELL, NOTHING_TO_UNDO, SESSION_NOT_FOUND, FORBIDDEN, BAD_REQUEST`. |
+| 7 | Varias operaciones | Atómico: todas o ninguna. +1 de revisión por solicitud, no por operación. El artifact sale de la revisión nueva. |
+| 8 | Tipo de `value` | Número JSON cuando es número ("ciento diez" → `110`). Si la transcripción de un número es dudosa → `clarify` ("¿dijiste 5,000?"); nunca adivinar. |
+| 9 | `set_cell` con el mismo valor | `ok`, `changes: []`, revisión igual; Narrador: "ya era 110". |
 
 ## Casos límite del planificador (Arquitecto)
 

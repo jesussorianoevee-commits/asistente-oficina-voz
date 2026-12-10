@@ -59,5 +59,81 @@
     "to_constructor": {"schema_version":1,"request_id":"cmd-006","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"undo","args":{}}],"question":null},
     "from_constructor": {"schema_version":1,"request_id":"cmd-006","session_id":"ses-demo","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":110,"after":100}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":20}],"artifacts":[],"question":null,"error":null},
     "to_frontend": {"schema_version":1,"request_id":"cmd-006","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":110,"after":100}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":20}],"artifacts":[],"question":null,"error":null,"speech":"Deshice el cambio: la meta de Centro volvió a 100 en Presupuesto, B2. La desviación es de 20 en Resumen, D2."}
+  },
+  {
+    "name": "set_formula_ok",
+    "proposed": "v1.1: set_formula (hueco 1)",
+    "note": "Formula explicita. Nombres de funcion en INGLES (SUM): el .xlsx no entiende SUMA. Narrador habla en espanol. changes.after = texto de la formula; el valor calculado va en results.",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-007","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon en Resumen F2 el total de ventas"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-007","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon en Resumen F2 el total de ventas","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-007","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_formula","args":{"sheet":"Resumen","cell":"F2","formula":"=SUM(Ventas!B2:B3)"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-007","session_id":"ses-demo","status":"ok","revision":6,"active":{"sheet":"Resumen","cell":"F2"},"changes":[{"sheet":"Resumen","cell":"F2","before":null,"after":"=SUM(Ventas!B2:B3)"}],"results":[{"label":"Total de ventas","sheet":"Resumen","cell":"F2","value":210}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-007","status":"ok","revision":6,"active":{"sheet":"Resumen","cell":"F2"},"changes":[{"sheet":"Resumen","cell":"F2","before":null,"after":"=SUM(Ventas!B2:B3)"}],"results":[{"label":"Total de ventas","sheet":"Resumen","cell":"F2","value":210}],"artifacts":[],"question":null,"error":null,"speech":"Puse en Resumen, F2, la suma de las ventas de Ventas B2 a B3. El total es 210."}
+  },
+  {
+    "name": "set_formula_rejected",
+    "proposed": "v1.1: set_formula (hueco 1)",
+    "note": "Formula fuera de la lista blanca (HYPERLINK) o con referencia a otro libro: se rechaza sin tocar el libro.",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-008","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon en Resumen F3 un vínculo a mi correo"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-008","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon en Resumen F3 un vínculo a mi correo","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-008","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_formula","args":{"sheet":"Resumen","cell":"F3","formula":"=HYPERLINK(\"http://x.test\",\"correo\")"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-008","session_id":"ses-demo","status":"error","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Esa fórmula no está permitida."}},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-008","status":"error","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Esa fórmula no está permitida."},"speech":"Esa fórmula no está permitida."}
+  },
+  {
+    "name": "build_report",
+    "note": "Analisis por sucursal: Centro 120 vs 100 = +20, Norte 90 vs 80 = +10. Una solicitud = una revision (+1) aunque toque muchas celdas.",
+    "revision_before": 3,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-009","session_id":"ses-demo","expected_revision":3,"mode":"command","transcript":"Compara ventas contra presupuesto por sucursal"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-009","session_id":"ses-demo","expected_revision":3,"mode":"command","transcript":"Compara ventas contra presupuesto por sucursal","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-009","session_id":"ses-demo","expected_revision":3,"decision":"execute","operations":[{"op":"build_report","args":{"actual_sheet":"Ventas","budget_sheet":"Presupuesto","summary_sheet":"Resumen"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-009","session_id":"ses-demo","status":"ok","revision":4,"active":{"sheet":"Resumen","cell":"A1"},"changes":[{"sheet":"Resumen","cell":"D2","before":null,"after":"=B2-C2"},{"sheet":"Resumen","cell":"D3","before":null,"after":"=B3-C3"}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":20},{"label":"Desviación de Norte","sheet":"Resumen","cell":"D3","value":10}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-009","status":"ok","revision":4,"active":{"sheet":"Resumen","cell":"A1"},"changes":[{"sheet":"Resumen","cell":"D2","before":null,"after":"=B2-C2"},{"sheet":"Resumen","cell":"D3","before":null,"after":"=B3-C3"}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":20},{"label":"Desviación de Norte","sheet":"Resumen","cell":"D3","value":10}],"artifacts":[],"question":null,"error":null,"speech":"Armé el resumen en la hoja Resumen. Centro vendió 20 más que su meta, en D2. Norte, 10 más, en D3."}
+  },
+  {
+    "name": "describe_workbook",
+    "proposed": "v1.1: forma de describe_workbook (hueco 5)",
+    "note": "Una entrada de results por hoja. No modifica el libro (hueco 5).",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-010","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Dime qué tiene el libro"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-010","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Dime qué tiene el libro","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-010","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"describe_workbook","args":{}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-010","session_id":"ses-demo","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[{"label":"Presupuesto: 2 sucursales, rango A1:B3","sheet":"Presupuesto","cell":"A1","value":null},{"label":"Ventas: 2 sucursales, rango A1:B3","sheet":"Ventas","cell":"A1","value":null},{"label":"Resumen: desviación por sucursal, rango A1:D3","sheet":"Resumen","cell":"A1","value":null}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-010","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[{"label":"Presupuesto: 2 sucursales, rango A1:B3","sheet":"Presupuesto","cell":"A1","value":null},{"label":"Ventas: 2 sucursales, rango A1:B3","sheet":"Ventas","cell":"A1","value":null},{"label":"Resumen: desviación por sucursal, rango A1:D3","sheet":"Resumen","cell":"A1","value":null}],"artifacts":[],"question":null,"error":null,"speech":"El libro tiene tres hojas. Presupuesto y Ventas, con dos sucursales cada una, y Resumen con la desviación por sucursal."}
+  },
+  {
+    "name": "set_cell_noop",
+    "proposed": "v1.1: no-op (hueco 9)",
+    "note": "Mismo valor que ya tiene: ok, sin cambios, la revision no sube (hueco 9).",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-011","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon la meta de Centro en ciento diez"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-011","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Pon la meta de Centro en ciento diez","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-011","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":110}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-011","session_id":"ses-demo","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-011","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":null,"speech":"La meta de Centro ya era 110. No cambié nada."}
+  },
+  {
+    "name": "multi_op_atomic",
+    "proposed": "v1.1: atomicidad (hueco 7)",
+    "note": "Dos operaciones, una revision (+1). El artifact sale de la revision NUEVA (hueco 7).",
+    "revision_before": 4,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-012","session_id":"ses-demo","expected_revision":4,"mode":"command","transcript":"Cambia la meta de Centro a ciento diez y expórtalo"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-012","session_id":"ses-demo","expected_revision":4,"mode":"command","transcript":"Cambia la meta de Centro a ciento diez y expórtalo","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-012","session_id":"ses-demo","expected_revision":4,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":110}},{"op":"export","args":{"format":"xlsx"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-012","session_id":"ses-demo","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[{"file_id":"f-002","filename":"ventas-vs-presupuesto-r5.xlsx","format":"xlsx","revision":5,"download_url":"/api/files/f-002"}],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-012","status":"ok","revision":5,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[{"file_id":"f-002","filename":"ventas-vs-presupuesto-r5.xlsx","format":"xlsx","revision":5,"download_url":"/api/files/f-002"}],"question":null,"error":null,"speech":"Cambié la meta de Centro de 100 a 110. La desviación es de 10. Tu Excel está listo para descargar."}
+  },
+  {
+    "name": "multi_op_atomic_reject",
+    "proposed": "v1.1: atomicidad (hueco 7)",
+    "note": "Si UNA operacion falla, no se aplica ninguna: changes vacio, misma revision.",
+    "revision_before": 4,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","expected_revision":4,"mode":"command","transcript":"Cambia la meta de Centro a cien y la de la hoja ZZ99999 a uno"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","expected_revision":4,"mode":"command","transcript":"Cambia la meta de Centro a cien y la de la hoja ZZ99999 a uno","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","expected_revision":4,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":100}},{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"ZZ99999","value":1}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","status":"error","revision":4,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_CELL","message":"La celda ZZ99999 no existe."}},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-013","status":"error","revision":4,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_CELL","message":"La celda ZZ99999 no existe."},"speech":"La celda ZZ99999 no existe. No cambié nada."}
   }
 ]
