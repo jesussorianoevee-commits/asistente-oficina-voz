@@ -135,5 +135,16 @@
     "to_constructor": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","expected_revision":4,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":100}},{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"ZZ99999","value":1}}],"question":null},
     "from_constructor": {"schema_version":1,"request_id":"cmd-013","session_id":"ses-demo","status":"error","revision":4,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_CELL","message":"La celda ZZ99999 no existe."}},
     "to_frontend": {"schema_version":1,"request_id":"cmd-013","status":"error","revision":4,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_CELL","message":"La celda ZZ99999 no existe."},"speech":"La celda ZZ99999 no existe. No cambié nada."}
+  },
+  {
+    "name": "clarify_followup",
+    "proposed": "v1.1: context (hueco 11)",
+    "note": "Respuesta a una aclaracion (ver escenario clarify). El frontend solo manda la frase nueva; el SERVIDOR agrega context con la pregunta pendiente para que Arquitecto la entienda.",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Centro, a ciento diez"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","expected_revision":5,"mode":"command","transcript":"Centro, a ciento diez","locale":"es-MX","context":{"last_question":"¿De qué sucursal y a qué valor cambio la meta?","last_transcript":"Cambia la meta"}},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":110}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-014","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null,"speech":"Cambié la meta de Centro de 100 a 110 en Presupuesto, B2. La desviación es de 10 en Resumen, D2."}
   }
 ]

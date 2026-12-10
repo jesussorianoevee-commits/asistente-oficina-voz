@@ -42,7 +42,9 @@ def check(s):
         assert m["schema_version"] == 1, n
         assert m["request_id"] == rid, f"{n}: request_id distinto"
     assert fr["mode"] in ("command", "dictation") and fr["expected_revision"] == co["expected_revision"], n
-    assert ar == {**fr, "locale": "es-MX"}, f"{n}: Escucha solo agrega locale"
+    ctx = ar.get("context")  # v1.1: solo tras una aclaracion pendiente (hueco 11)
+    assert {k: v for k, v in ar.items() if k != "context"} == {**fr, "locale": "es-MX"}, f"{n}: Escucha solo agrega locale (y context)"
+    assert ctx is None or set(ctx) == {"last_question", "last_transcript"}, f"{n}: context"
     for m in (ar, co, cn):
         assert m["session_id"] == sid, n
 

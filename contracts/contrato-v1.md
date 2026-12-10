@@ -32,6 +32,10 @@ Compatibles hacia atrás con v1: solo agregan una operación (`set_formula`) y u
 | 7 | Varias operaciones | Atómico: todas o ninguna. +1 de revisión por solicitud, no por operación. El artifact sale de la revisión nueva. |
 | 8 | Tipo de `value` | Número JSON cuando es número ("ciento diez" → `110`). Si la transcripción de un número es dudosa → `clarify` ("¿dijiste 5,000?"); nunca adivinar. |
 | 9 | `set_cell` con el mismo valor | `ok`, `changes: []`, revisión igual; Narrador: "ya era 110". |
+| 10 | **Cómo se inicia la sesión** (el frontend de Codex hoy pide pegar `session_id` y revisión a mano). | `POST /api/sessions` con `{"demo": true}` crea el libro con los datos ficticios de Ventas/Presupuesto y devuelve `{"schema_version":1,"session_id":"…","revision":0}`. `session_id` opaco (`secrets.token_urlsafe`), la cookie de sesión lo liga al navegador. |
+| 11 | **Una aclaración no tiene memoria:** tras `needs_clarification`, el frontend manda solo "Centro, a ciento diez" y Arquitecto no sabe de qué se habla. | El servidor guarda la última pregunta pendiente por sesión y Escucha agrega `context:{last_question,last_transcript}` al mensaje hacia Arquitecto (solo si la respuesta anterior fue `needs_clarification`). El frontend no cambia. Ejemplo: `clarify_followup`. |
+| 12 | Códigos HTTP | Siempre cuerpo JSON con la forma del contrato. `ok`/`needs_clarification` → 200; `REVISION_CONFLICT` → 409; `BAD_REQUEST` → 400; `FORBIDDEN` → 403; `SESSION_NOT_FOUND` → 404; `INVALID_*`/`UNKNOWN_SHEET`/`NOTHING_TO_UNDO` → 422. El frontend de Codex ya acepta cualquier código si `status=="error"`. |
+| 13 | Descarga | `GET /api/files/{file_id}`: comprueba que la sesión (cookie) sea la dueña; `file_id` no adivinable; `Content-Disposition` con `filename`. |
 
 ## Casos límite del planificador (Arquitecto)
 
