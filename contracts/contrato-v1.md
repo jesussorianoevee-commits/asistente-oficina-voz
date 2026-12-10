@@ -2,10 +2,10 @@
 
 Dueño: Claude (`ia/claude-contrato`). Fuente de verdad: documento maestro §3.
 
-- `examples.json`: 6 recorridos completos (Frontend → Escucha → Arquitecto → Constructor → Narrador → Frontend). **Fixtures compartidos**: backend y frontend prueban contra estos mismos.
+- `ejemplos-v1.json`: 6 recorridos completos (Frontend → Escucha → Arquitecto → Constructor → Narrador → Frontend). **Fixtures compartidos**: backend y frontend prueban contra estos mismos.
 - `check_examples.py`: valida los ejemplos contra las reglas del contrato. `python contracts/check_examples.py`
 
-Cualquier cambio al contrato: revisión de Humberto + Codex + Claude, y se actualiza `examples.json` en el mismo PR.
+Cualquier cambio al contrato: revisión de Humberto + Codex + Claude, y se actualiza `ejemplos-v1.json` en el mismo PR.
 
 ## Reglas que el validador ya fija (interpretaciones mías, confirmar)
 

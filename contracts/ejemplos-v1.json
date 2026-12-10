@@ -31,7 +31,7 @@
   },
   {
     "name": "dictation_literal",
-    "proposed": "Requiere args.literal (hueco 2 de README.md): Constructor no recibe mode, asi que no sabe que es dictado.",
+    "proposed": "Requiere args.literal (hueco 2 de contrato-v1.md): Constructor no recibe mode, asi que no sabe que es dictado.",
     "note": "Dictado que parece formula: se guarda como TEXTO, nunca como formula.",
     "revision_before": 5,
     "frontend_request": {"schema_version":1,"request_id":"cmd-004","session_id":"ses-demo","expected_revision":5,"mode":"dictation","transcript":"=SUMA(A1:A3)"},

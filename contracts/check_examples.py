@@ -1,7 +1,7 @@
-"""Valida examples.json contra las reglas del contrato v1. Solo stdlib.
+"""Valida ejemplos-v1.json contra las reglas del contrato v1. Solo stdlib.
 
 Uso: python contracts/check_examples.py
-Humberto (backend) y Codex (frontend) pueden importar `check` o leer examples.json
+Humberto (backend) y Codex (frontend) pueden importar `check` o leer ejemplos-v1.json
 como fixtures. Si una regla del documento maestro cambia, cambia aqui primero.
 """
 import json
@@ -75,7 +75,7 @@ def check(s):
 
 
 if __name__ == "__main__":
-    data = json.loads((pathlib.Path(__file__).parent / "examples.json").read_text(encoding="utf-8"))
+    data = json.loads((pathlib.Path(__file__).parent / "ejemplos-v1.json").read_text(encoding="utf-8"))
     for s in data:
         check(s)
     print(f"OK: {len(data)} escenarios validos")
