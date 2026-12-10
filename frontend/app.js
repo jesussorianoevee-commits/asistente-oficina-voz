@@ -26,6 +26,12 @@ function updateControls() {
   microphone.setAttribute("aria-pressed", String(handsFree));
 }
 
+function showRevision() {
+  const revision = byId("revision");
+  revision.hidden = !session;
+  revision.textContent = session ? `Revisión del libro: ${session.revision}` : "";
+}
+
 function listen() {
   if (!recognition || !handsFree || listening || speaking || busy || pending) return;
   try {
@@ -78,7 +84,7 @@ function addArtifact(artifact) {
 
 function showResult(response) {
   session.revision = response.revision;
-  byId("revision").value = response.revision;
+  showRevision();
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
@@ -160,24 +166,48 @@ function submit(value) {
   void send();
 }
 
-sessionForm.addEventListener("submit", (event) => {
+sessionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const id = byId("session-id").value.trim();
-  const revision = byId("revision").valueAsNumber;
-  if (!id || !Number.isSafeInteger(revision) || revision < 0) return;
-  if (pending && id === session.id) {
-    announce("Reintenta la solicitud pendiente antes de volver a conectar esta sesión.");
-    return;
-  }
+  if (busy) return;
+  busy = true;
   if (recognition) stopVoice("Micrófono pausado.");
-  session = { id, revision };
+  session = null;
   pending = null;
   files.clear();
   transcript.value = "";
+  byId("mode").value = "command";
   for (const id of ["active", "details", "artifacts"]) byId(id).replaceChildren();
+  showRevision();
   updateControls();
-  announce(`Sesión configurada en la revisión ${revision}.`);
-  (recognition ? microphone : transcript).focus();
+  byId("status").textContent = "Abriendo la sesión con datos de ejemplo.";
+  let message;
+  try {
+    const reply = await fetch("/api/sessions", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ demo: true }),
+    });
+    if (!reply.ok) throw new Error("No se pudo iniciar la sesión");
+    const { schema_version, session_id, revision } = await reply.json();
+    if (schema_version !== 1 || typeof session_id !== "string" || !session_id.trim() ||
+        !Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error("Respuesta de sesión inválida");
+    }
+    session = { id: session_id, revision };
+    byId("start-session").textContent = "Empezar una nueva sesión de demostración";
+    message = `Sesión de demostración iniciada. Revisión ${revision}.`;
+  } catch {
+    byId("start-session").textContent = "Reintentar inicio de sesión";
+    message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
+  } finally {
+    busy = false;
+    showRevision();
+    updateControls();
+    announce(message);
+    const target = session ? (recognition ? microphone : transcript) : byId("start-session");
+    target.focus();
+  }
 });
 
 commandForm.addEventListener("submit", (event) => {

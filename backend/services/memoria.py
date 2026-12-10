@@ -1,0 +1,157 @@
+"""Session-scoped command execution and export storage for the local demo."""
+
+from dataclasses import dataclass, field
+from re import search
+from secrets import token_urlsafe
+from threading import Lock
+
+from ..agents.arquitecto import plan
+from ..agents.constructor import CommandError, changes_between, demo_workbook, execute
+from ..agents.exports import export_file
+from ..agents.narrador import narrate
+
+
+@dataclass
+class Session:
+    book: object = field(default_factory=demo_workbook)
+    revision: int = 0
+    clarification: str | None = None
+    history: list = field(default_factory=list)
+    requests: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)
+    lock: Lock = field(default_factory=Lock)
+
+
+def envelope(request_id, revision=0, active=None, **fields):
+    return {
+        "schema_version": 1, "request_id": request_id, "status": "ok",
+        "revision": revision, "active": active, "changes": [], "results": [],
+        "artifacts": [], "question": None, "error": None, "speech": "",
+        **fields,
+    }
+
+
+def error_response(request_id, code, message, session=None):
+    status = {
+        "BAD_REQUEST": 400, "FORBIDDEN": 403, "SESSION_NOT_FOUND": 404,
+        "REVISION_CONFLICT": 409, "LIMIT_REACHED": 429,
+    }.get(code, 422)
+    return envelope(
+        request_id, session.revision if session else 0, session.book.active if session else None,
+        status="error", error={"code": code, "message": message}, speech=message,
+    ), status
+
+
+def valid_request(body):
+    if not isinstance(body, dict):
+        return False
+    version = body.get("schema_version")
+    revision = body.get("expected_revision")
+    transcript = body.get("transcript")
+    return (
+        type(version) is int and version == 1 and type(revision) is int
+        and 0 <= revision <= 2**53 - 1
+        and body.get("mode") in ("command", "dictation")
+        and isinstance(body.get("request_id"), str) and 0 < len(body["request_id"]) <= 128
+        and isinstance(body.get("session_id"), str) and 0 < len(body["session_id"]) <= 128
+        and isinstance(transcript, str) and 0 < len(transcript) <= 2000
+        and not search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", transcript)
+    )
+
+
+class Memory:
+    def __init__(self):
+        self.sessions = {}
+        self.lock = Lock()
+
+    def create(self, previous):
+        with self.lock:
+            if len(self.sessions) >= 64 and previous not in self.sessions:
+                return None
+            self.sessions.pop(previous, None)
+            session_id = token_urlsafe(32)
+            self.sessions[session_id] = Session()
+            return session_id
+
+    def download(self, session_id, file_id):
+        session = self.sessions.get(session_id)
+        if session is None:
+            return None
+        with session.lock:
+            return session.files.get(file_id)
+
+    def command(self, body, cookie):
+        request_id = body.get("request_id") if isinstance(body, dict) else None
+        if not valid_request(body):
+            return error_response(
+                request_id if isinstance(request_id, str) and len(request_id) <= 128 else None,
+                "BAD_REQUEST", "La solicitud no cumple el contrato v1.",
+            )
+        session_id = body["session_id"]
+        if session_id != cookie:
+            return error_response(request_id, "FORBIDDEN", "La sesión no pertenece a este navegador.")
+        session = self.sessions.get(session_id)
+        if session is None:
+            return error_response(request_id, "SESSION_NOT_FOUND", "Inicia una nueva sesión de demostración.")
+        with session.lock:
+            if request_id in session.requests:
+                return session.requests[request_id]
+            if len(session.requests) >= 256:
+                return error_response(request_id, "LIMIT_REACHED", "Inicia una sesión nueva para continuar.", session)
+            response = self._process(session, body)
+            session.requests[request_id] = response
+            return response
+
+    def _process(self, session, body):
+        request_id, transcript = body["request_id"], body["transcript"]
+        if body["expected_revision"] != session.revision:
+            return error_response(request_id, "REVISION_CONFLICT", "El libro cambió. Revisa la versión actual.", session)
+        operations, question = plan(
+            transcript, body["mode"], session.book.active, session.book.sheets, session.clarification
+        )
+        if question:
+            session.clarification = transcript
+            return envelope(
+                request_id, session.revision, session.book.active, status="needs_clarification",
+                question=question, speech=question,
+            ), 200
+        try:
+            candidate, results, formats, notes, undo = execute(session.book, session.history, operations)
+            changes = changes_between(session.book, candidate)
+            revision = session.revision + bool(changes)
+            if "docx" in formats and not candidate.report:
+                raise CommandError("INVALID_OPERATION", "Genera el análisis por sucursal antes de exportar Word.")
+            if len(session.files) + len(formats) > 24:
+                return error_response(request_id, "LIMIT_REACHED", "La sesión alcanzó su límite de archivos.", session)
+            artifacts, files = self._prepare_exports(candidate, formats, revision)
+        except CommandError as error:
+            return error_response(request_id, error.code, str(error), session)
+        session.clarification = None
+        if undo:
+            session.history.pop()
+        elif changes:
+            session.history.append(session.book)
+        session.book = candidate
+        session.revision = revision
+        session.files.update(files)
+        return envelope(
+            request_id, revision, candidate.active, changes=changes, results=results, artifacts=artifacts,
+            speech=narrate(changes, results, artifacts, notes, candidate.active),
+        ), 200
+
+    @staticmethod
+    def _prepare_exports(book, formats, revision):
+        artifacts, files = [], {}
+        for fmt in dict.fromkeys(formats):
+            file_id = token_urlsafe(24)
+            filename = f"ventas-revision-{revision}.{fmt}"
+            data = export_file(
+                fmt, book.sheets, revision, formulas=book.formulas,
+                summary_sheet=book.report[2] if book.report else "Resumen",
+            )
+            files[file_id] = (filename, data)
+            artifacts.append({
+                "file_id": file_id, "filename": filename, "format": fmt,
+                "revision": revision, "download_url": f"/api/files/{file_id}",
+            })
+        return artifacts, files
