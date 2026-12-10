@@ -1,0 +1,109 @@
+"""Pruebas de contrato, cálculo, dictado literal y atomicidad para Constructor."""
+import io
+import unittest
+
+from tests.fixtures import (
+    DEMO_EXPECTED,
+    MALICIOUS_FORMULAS,
+    load_contract_examples,
+    try_import,
+)
+
+constructor_mod = try_import("backend.agents.constructor")
+openpyxl_mod = try_import("openpyxl")
+
+
+class TestConstructorContrato(unittest.TestCase):
+    """Invariantes del contrato Arquitecto -> Constructor -> Narrador."""
+
+    def setUp(self):
+        self.by_name = {s["name"]: s for s in load_contract_examples()}
+
+    def test_cambio_meta_centro_recalcula_desviacion_a_10(self):
+        s = self.by_name["set_cell_ok"]
+        cn = s["from_constructor"]
+        self.assertEqual(cn["status"], "ok")
+        self.assertEqual(cn["revision"], s["revision_before"] + 1)
+        self.assertEqual(cn["changes"][0]["before"], DEMO_EXPECTED["centro_meta_inicial"])
+        self.assertEqual(cn["changes"][0]["after"], DEMO_EXPECTED["centro_meta_corregida"])
+        self.assertEqual(cn["results"][0]["value"], DEMO_EXPECTED["centro_desviacion_corregida"])
+
+    def test_revision_conflict_conserva_estado_y_devuelve_revision_actual(self):
+        s = self.by_name["revision_conflict"]
+        cn = s["from_constructor"]
+        self.assertEqual(cn["status"], "error")
+        self.assertEqual(cn["error"]["code"], "REVISION_CONFLICT")
+        self.assertEqual(cn["revision"], s["revision_before"])
+        self.assertEqual(cn["changes"], [])
+
+    def test_export_no_incrementa_revision_y_artifact_coincide(self):
+        s = self.by_name["export_xlsx"]
+        cn = s["from_constructor"]
+        self.assertEqual(cn["status"], "ok")
+        self.assertEqual(cn["changes"], [])
+        self.assertEqual(cn["revision"], s["revision_before"])
+        self.assertEqual(len(cn["artifacts"]), 1)
+        self.assertEqual(cn["artifacts"][0]["revision"], cn["revision"])
+
+    def test_undo_incrementa_revision_y_restaura_desviacion_20(self):
+        s = self.by_name["undo"]
+        cn = s["from_constructor"]
+        self.assertEqual(cn["status"], "ok")
+        self.assertEqual(cn["revision"], s["revision_before"] + 1)
+        self.assertEqual(cn["results"][0]["value"], DEMO_EXPECTED["centro_desviacion_inicial"])
+
+
+@unittest.skipUnless(openpyxl_mod is not None, "Pendiente: instalar openpyxl (requirements.txt)")
+class TestDictadoLiteralOpenpyxl(unittest.TestCase):
+    """Regresión SEG-003: openpyxl debe persistir texto que inicia con '=' como string."""
+
+    def test_data_type_s_evita_formula_al_reabrir_xlsx(self):
+        for payload in ("=SUMA(A1:A3)", "=2+2", "=cmd|'/C calc'!A0"):
+            with self.subTest(payload=payload):
+                wb = openpyxl_mod.Workbook()
+                ws = wb.active
+                cell = ws["E2"]
+                cell.value = str(payload)
+                cell.data_type = "s"
+
+                buf = io.BytesIO()
+                wb.save(buf)
+                buf.seek(0)
+
+                reopened = openpyxl_mod.load_workbook(buf, data_only=False)
+                reopened_cell = reopened.active["E2"]
+                self.assertEqual(reopened_cell.data_type, "s")
+                self.assertEqual(reopened_cell.value, payload)
+
+
+@unittest.skipUnless(constructor_mod is not None, "Pendiente: backend/agents/constructor.py")
+class TestConstructorIntegracion(unittest.TestCase):
+    """Pruebas de regresión al integrarse backend/agents/constructor.py."""
+
+    def _call_constructor(self, plan: dict):
+        fn = getattr(constructor_mod, "ejecutar", None) or getattr(constructor_mod, "execute", None)
+        if fn is None:
+            self.skipTest("Constructor aún no expone ejecutar() ni execute()")
+        return fn(plan)
+
+    def test_rechaza_formulas_maliciosas_sin_modificar_libro(self):
+        for formula in MALICIOUS_FORMULAS:
+            plan = {
+                "schema_version": 1,
+                "request_id": f"cmd-bad-formula-{abs(hash(formula)) % 10000}",
+                "session_id": "ses-sec-test",
+                "expected_revision": 0,
+                "decision": "execute",
+                "operations": [
+                    {"op": "set_formula", "args": {"sheet": "Resumen", "cell": "F3", "formula": formula}}
+                ],
+                "question": None,
+            }
+            with self.subTest(formula=formula):
+                res = self._call_constructor(plan)
+                self.assertEqual(res["status"], "error")
+                self.assertEqual(res["changes"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
