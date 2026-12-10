@@ -1,11 +1,5 @@
 # Instrucciones para cualquier agente (Claude, Codex, Antigravity, Muse)
 
-<!-- NOTA-TEMPORAL-INICIO: borrar este bloque cuando Humberto lo indique -->
-> **NOTA TEMPORAL (de Humberto):** todos sigan trabajando en lo suyo, cada quien en su rama y sus archivos.
-> No esperen a que otro termine. Si algo los bloquea, regístrenlo en `docs/estado.md` o en un issue y sigan con lo siguiente.
-> Esta nota se quita cuando ya no aplique.
-<!-- NOTA-TEMPORAL-FIN -->
-
 Proyecto: asistente de oficina por voz (Deskathon 2026). Fuente de verdad: `docs/documento-maestro.md`.
 
 ## Al empezar cada sesion y antes de cada tarea nueva
