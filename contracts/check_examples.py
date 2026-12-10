@@ -94,4 +94,11 @@ if __name__ == "__main__":
     data = json.loads((pathlib.Path(__file__).parent / "ejemplos-v1.json").read_text(encoding="utf-8"))
     for s in data:
         check(s)
-    print(f"OK: {len(data)} escenarios validos")
+    # Los datos demo deben dar los mismos numeros que los ejemplos (120 vs 100, 90 vs 80).
+    demo = json.loads((pathlib.Path(__file__).parent / "datos-demo.json").read_text(encoding="utf-8"))
+    pres, ven = dict(demo["sheets"]["Presupuesto"][1:]), dict(demo["sheets"]["Ventas"][1:])
+    dev = {"D2": ven["Centro"] - pres["Centro"], "D3": ven["Norte"] - pres["Norte"]}
+    assert dev == demo["build_report_esperado"]["valores"] == {"D2": 20, "D3": 10}, "datos-demo vs ejemplos"
+    assert demo["build_report_esperado"]["tras_corregir_meta_centro_a_110"]["D2"] == ven["Centro"] - 110
+    assert sum(ven.values()) == 210, "datos-demo: total de ventas del ejemplo set_formula_ok"
+    print(f"OK: {len(data)} escenarios validos + datos demo coherentes")
