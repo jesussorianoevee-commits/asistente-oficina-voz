@@ -1,15 +1,17 @@
-"""Valida examples.json contra las reglas del contrato v1. Solo stdlib.
+"""Valida ejemplos-v1.json contra las reglas del contrato v1. Solo stdlib.
 
 Uso: python contracts/check_examples.py
-Humberto (backend) y Codex (frontend) pueden importar `check` o leer examples.json
+Humberto (backend) y Codex (frontend) pueden importar `check` o leer ejemplos-v1.json
 como fixtures. Si una regla del documento maestro cambia, cambia aqui primero.
 """
 import json
 import pathlib
+import re
 
 OPS = {  # op -> argumentos obligatorios (opcionales extra: set_cell.literal)
     "go_to": {"sheet", "cell"},
     "set_cell": {"sheet", "cell", "value"},
+    "set_formula": {"sheet", "cell", "formula"},
     "describe_workbook": set(),
     "build_report": {"actual_sheet", "budget_sheet", "summary_sheet"},
     "undo": set(),
@@ -19,8 +21,16 @@ STATUS = {"ok", "needs_clarification", "error"}
 # Solo REVISION_CONFLICT viene del documento maestro; el resto es PROPUESTA (README hueco 6).
 ERROR_CODES = {"REVISION_CONFLICT", "INVALID_OPERATION", "UNKNOWN_SHEET", "INVALID_CELL",
                "NOTHING_TO_UNDO", "SESSION_NOT_FOUND", "FORBIDDEN", "BAD_REQUEST"}
+# Lista blanca de funciones, en INGLES: el .xlsx guarda SUM, no SUMA. (Propuesta v1.1, hueco 1)
+FUNCS = {"SUM", "AVERAGE", "IF", "VLOOKUP", "MAX", "MIN", "COUNT"}
 RESULT_KEYS = ("status", "revision", "active", "changes", "results", "artifacts", "question", "error")
 ARTIFACT_KEYS = {"file_id", "filename", "format", "revision", "download_url"}
+
+
+def formula_ok(f):
+    """Referencia para el backend: formula permitida. Sin libros externos ni funciones fuera de FUNCS."""
+    return (isinstance(f, str) and f.startswith("=") and len(f) <= 500 and "[" not in f
+            and set(re.findall(r"([A-Z_][A-Z0-9_.]*)\(", f.upper())) <= FUNCS)
 
 
 def check(s):
@@ -45,6 +55,10 @@ def check(s):
     for o in co["operations"]:
         req = OPS[o["op"]]
         assert req <= set(o["args"]) <= req | {"literal"}, f"{n}: args de {o['op']}"
+        if o["op"] == "set_formula":
+            ok = formula_ok(o["args"]["formula"])
+            rejected = s["from_constructor"]["status"] == "error"
+            assert ok != rejected, f"{n}: formula_ok={ok} no coincide con el resultado"
         if o["op"] == "export":
             assert o["args"]["format"] in ("xlsx", "docx"), n
 
@@ -75,7 +89,7 @@ def check(s):
 
 
 if __name__ == "__main__":
-    data = json.loads((pathlib.Path(__file__).parent / "examples.json").read_text(encoding="utf-8"))
+    data = json.loads((pathlib.Path(__file__).parent / "ejemplos-v1.json").read_text(encoding="utf-8"))
     for s in data:
         check(s)
     print(f"OK: {len(data)} escenarios validos")
