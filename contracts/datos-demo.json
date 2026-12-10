@@ -1,0 +1,15 @@
+{
+  "nota": "Datos ficticios de la demo. POST /api/sessions {demo:true} carga estas hojas. Cada hoja es una lista de filas desde A1. Resumen la crea build_report.",
+  "sheets": {
+    "Presupuesto": [["Sucursal", "Importe"], ["Centro", 100], ["Norte", 80]],
+    "Ventas": [["Sucursal", "Importe"], ["Centro", 120], ["Norte", 90]],
+    "Resumen": []
+  },
+  "build_report_esperado": {
+    "Resumen": [["Sucursal", "Ventas", "Presupuesto", "Desviación"],
+                ["Centro", "=Ventas!B2", "=Presupuesto!B2", "=B2-C2"],
+                ["Norte", "=Ventas!B3", "=Presupuesto!B3", "=B3-C3"]],
+    "valores": {"D2": 20, "D3": 10},
+    "tras_corregir_meta_centro_a_110": {"D2": 10}
+  }
+}
