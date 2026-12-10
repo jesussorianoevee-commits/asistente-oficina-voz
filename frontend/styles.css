@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light;
+  font: 100%/1.55 system-ui, sans-serif;
+  color: #18332f;
+  background: #edf3ee;
+}
+
+body { margin: 0; }
+main { max-width: 46rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+header { margin-bottom: 2rem; }
+h1 { font-size: clamp(2rem, 7vw, 3.6rem); line-height: 1.1; margin: 0; }
+h2 { margin: 0 0 1rem; font-size: 1.35rem; }
+section {
+  background: #fff;
+  border: 1px solid #aabeb1;
+  border-radius: 12px;
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend, label { font-weight: 650; }
+label { display: block; }
+input, select, textarea, button { box-sizing: border-box; font: inherit; }
+input:not([type=checkbox]), select, textarea {
+  display: block;
+  width: 100%;
+  padding: .6rem;
+  margin-block: .25rem .85rem;
+  border: 1px solid #60796d;
+  border-radius: 6px;
+}
+button {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #145044;
+  color: white;
+  font-weight: 650;
+  min-height: 44px;
+  padding: .5rem .85rem;
+}
+button:disabled { opacity: .65; }
+#microphone { margin-bottom: .8rem; }
+button[aria-pressed=true] { background: #843722; }
+.toggle { margin-top: 1rem; }
+a { color: #145044; }
+:focus-visible { outline: 3px solid #9e460c; outline-offset: 3px; }
+[hidden] { display: none; }
