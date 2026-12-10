@@ -1,0 +1,81 @@
+"""Valida examples.json contra las reglas del contrato v1. Solo stdlib.
+
+Uso: python contracts/check_examples.py
+Humberto (backend) y Codex (frontend) pueden importar `check` o leer examples.json
+como fixtures. Si una regla del documento maestro cambia, cambia aqui primero.
+"""
+import json
+import pathlib
+
+OPS = {  # op -> argumentos obligatorios (opcionales extra: set_cell.literal)
+    "go_to": {"sheet", "cell"},
+    "set_cell": {"sheet", "cell", "value"},
+    "describe_workbook": set(),
+    "build_report": {"actual_sheet", "budget_sheet", "summary_sheet"},
+    "undo": set(),
+    "export": {"format"},
+}
+STATUS = {"ok", "needs_clarification", "error"}
+# Solo REVISION_CONFLICT viene del documento maestro; el resto es PROPUESTA (README hueco 6).
+ERROR_CODES = {"REVISION_CONFLICT", "INVALID_OPERATION", "UNKNOWN_SHEET", "INVALID_CELL",
+               "NOTHING_TO_UNDO", "SESSION_NOT_FOUND", "FORBIDDEN", "BAD_REQUEST"}
+RESULT_KEYS = ("status", "revision", "active", "changes", "results", "artifacts", "question", "error")
+ARTIFACT_KEYS = {"file_id", "filename", "format", "revision", "download_url"}
+
+
+def check(s):
+    n, fr, ar, co, cn, fe = (s[k] for k in ("name", "frontend_request", "to_arquitecto",
+                                          "to_constructor", "from_constructor", "to_frontend"))
+    before = s["revision_before"]
+    rid, sid = fr["request_id"], fr["session_id"]
+    for m in (fr, ar, co, cn, fe):
+        assert m["schema_version"] == 1, n
+        assert m["request_id"] == rid, f"{n}: request_id distinto"
+    assert fr["mode"] in ("command", "dictation") and fr["expected_revision"] == co["expected_revision"], n
+    assert ar == {**fr, "locale": "es-MX"}, f"{n}: Escucha solo agrega locale"
+    for m in (ar, co, cn):
+        assert m["session_id"] == sid, n
+
+    # Arquitecto -> Constructor
+    assert co["decision"] in ("execute", "clarify"), n
+    if co["decision"] == "clarify":
+        assert co["operations"] == [] and co["question"], f"{n}: clarify = sin operaciones + pregunta"
+    else:
+        assert co["question"] is None and co["operations"], f"{n}: execute = operaciones + sin pregunta"
+    for o in co["operations"]:
+        req = OPS[o["op"]]
+        assert req <= set(o["args"]) <= req | {"literal"}, f"{n}: args de {o['op']}"
+        if o["op"] == "export":
+            assert o["args"]["format"] in ("xlsx", "docx"), n
+
+    # Constructor -> Narrador
+    for k in RESULT_KEYS:
+        assert k in cn, f"{n}: falta {k} (usar null / [])"
+    assert cn["status"] in STATUS, n
+    for k in ("changes", "results", "artifacts"):
+        assert isinstance(cn[k], list), f"{n}: {k} debe ser lista"
+    assert (cn["error"] is not None) == (cn["status"] == "error"), n
+    assert (cn["question"] is not None) == (cn["status"] == "needs_clarification"), n
+    if cn["error"]:
+        assert cn["error"]["code"] in ERROR_CODES and cn["error"]["message"], n
+    if cn["status"] != "ok":
+        assert cn["changes"] == [], f"{n}: rechazo/aclaracion no cambia el libro"
+    # La revision sube 1 solo si hubo cambios; nunca baja.
+    assert cn["revision"] == before + (1 if cn["changes"] else 0), f"{n}: revision"
+    for a in cn["artifacts"]:
+        assert set(a) == ARTIFACT_KEYS and a["revision"] == cn["revision"], f"{n}: artifact"
+
+    # Narrador -> Frontend: igual que Constructor, sin session_id, con speech.
+    exp = {k: v for k, v in cn.items() if k != "session_id"}
+    got = {k: v for k, v in fe.items() if k != "speech"}
+    assert got == exp, f"{n}: Narrador solo agrega speech"
+    assert isinstance(fe["speech"], str) and fe["speech"].strip(), f"{n}: speech vacio"
+    if cn["status"] == "needs_clarification":
+        assert cn["question"] in fe["speech"], f"{n}: debe leer la pregunta"
+
+
+if __name__ == "__main__":
+    data = json.loads((pathlib.Path(__file__).parent / "examples.json").read_text(encoding="utf-8"))
+    for s in data:
+        check(s)
+    print(f"OK: {len(data)} escenarios validos")
