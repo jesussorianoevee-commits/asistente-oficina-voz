@@ -77,6 +77,5 @@ en la página (PR #11). Excel funcional (PR #13). Qwen como respaldo (PR #18).
 4. **Cuentas de usuario (11 dic ~11:10).** Asignado a Claude; PENDIENTE.
 5. Rama principal: cambiar a `main` en Settings (sigue `ia/claude-contrato`).
 6. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
-7. Render: cuenta humbertosorianotrujillo@gmail.com (Humberto's workspace,
-   HOBBY); auto-deploy On Commit con GitHub; si en ~10 min no se publica solo,
+7. Render: cuenta de Humberto (workspace propio, HOBBY); auto-deploy On Commit con GitHub; si en ~10 min no se publica solo,
    lanzar despliegue manual.
