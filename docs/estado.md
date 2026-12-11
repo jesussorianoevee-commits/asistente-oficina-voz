@@ -1,60 +1,56 @@
 # Estado del equipo — Asistente de oficina por voz (Deskathon 2026)
 
-Actualizado: viernes 11 dic 2026, ~09:55 CST. Dueño: Muse.
+Actualizado: viernes 11 dic 2026, ~11:05 CST. Dueño: Muse.
 Regla: cada PR actualiza su línea en esta tabla antes de fusionarse.
 Formato de actualización: estado · rama/commit · qué probé y resultado ·
 bloqueo o decisión pendiente · siguiente acción y dueño.
 
-Verificación de Muse del 11 dic ~09:15: PR #11 fusionado y publicado en Render
-(verificado en vivo: sesión 201, `/api/workbook` 200 con hojas, corrección
-Centro 100→110, revisión 1). Validador del contrato: 14/14 escenarios válidos.
-Backend verificado por Muse leyendo el código: archivos ≤198 líneas, fórmulas
-reales con valores cacheados, atomicidad, aislamiento por sesión, idempotencia,
-conflicto 409. `memoria.py` en `main` importa `plan` de `arquitecto_llm`.
+Verificación de Muse del 11 dic ~10:31: PR #12 y #13 fusionados y publicados
+en Render (verificado en vivo: sesión en blanco 201, tabla dictada, suma
+=SUM(B2:B3) = 130, gráfica de barras real en el xlsx). Validador del contrato:
+14/14 escenarios válidos. `memoria.py` en `main` importa `plan` de
+`arquitecto_llm`.
 
 ## Dirección nueva (11 dic 09:54, decisión de Humberto): de demo a funcional
 
-El producto deja de ser solo el caso de ventas. Excel funcional por voz, de
-cualquier tipo, no solo de precios. Detalle en `plan-excel-por-voz.md`
-(sección "Versión funcional, no solo demo").
+Excel funcional por voz, de cualquier tipo, no solo de precios. HECHO y
+publicado (PR #12 y #13): hoja en blanco, cualquier tabla, sumas y fórmulas,
+gráficas (barras, líneas, circular). Detalle en `plan-excel-por-voz.md`.
 
-**Entra hoy:** hoja en blanco desde cero (elegir demo de ventas o libro vacío
-al iniciar); cualquier tabla dictada; sumas y fórmulas por voz (SUMA,
-PROMEDIO, MÁXIMO, MÍNIMO, CONTAR, SI, BUSCARV); gráficas por voz (barras,
-líneas, circular) con nueva operación `add_chart`; formato básico (títulos,
-negritas). Word y PowerPoint siguen.
+## Interfaz como Excel (11 dic ~11:03, decisión de Humberto)
 
-**No entra hoy:** tablas dinámicas, formato condicional complejo, macros,
-todas las funciones de Excel (son cientos).
+La pantalla debe verse como Excel, con las opciones integradas, no como una
+página web. Hoy es columna centrada con tarjetas y el libro es una tarjeta
+más. Detalle en `plan-excel-por-voz.md` (sección "Interfaz como Excel").
 
-**Reparto:** contrato (Claude): `add_chart` + sesión en blanco. Backend
-(Humberto): `add_chart` con openpyxl + libro vacío. Frontend (Codex):
-elegir demo o hoja en blanco al iniciar. Video: caso de ventas + un momento
-de hoja en blanco, suma y gráfica.
-
-**Criterio:** si una persona ciega pide por voz una tabla cualquiera, le pone
-una suma y una gráfica y descarga el archivo que abre en Excel, es funcional.
+**Resumen:** la hoja ocupa la pantalla; barra de herramientas arriba (sesión,
+micrófono, narración, modo); la caja del pedido es la barra de fórmulas (con
+la celda activa a la izquierda); pestañas de hojas abajo; barra de estado
+abajo (revisión, celda activa, voz); descargas como botones de la barra;
+gráficas sobre la hoja. La voz y el lector de pantalla mandan: micrófono
+grande, narración, foco y aria se quedan.
 
 ## Tablero
 
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
-| Muse | `ia/muse-coordinacion` | Tablero al día; plan funcional registrado | PR #3, #7, #10 | Nada | docs/demo.md (guion); monitoreo de PRs |
-| Claude | `ia/claude-arquitecto-llm` | PR #9 FUSIONADO: Arquitecto con Groq (openai/gpt-oss-120b), GROQ_API_KEY, salida JSON por esquema, respaldo de reglas; 171 líneas | PR #9 | Contrato: agregar `add_chart` y sesión en blanco | Verificar en vivo con llave |
-| Codex | `ia/codex-frontend` | Frontend fusionado (PR #4 y #11): micrófono, narración, libro en vivo en la página | PR #4, #11 | Elegir demo o hoja en blanco al iniciar | Conectar con el backend real: `POST /api/sessions`, descarga |
-| Humberto | `humano/humberto-backend` | PR #8 y #11 FUSIONADOS; servicio Render en vivo con la versión nueva | `dba5452`, PR #8, #11 | Poner en marcha `add_chart` y libro vacío; cambiar rama principal a `main` | Probar flujo completo en vivo con llave |
+| Muse | `ia/muse-coordinacion` | Tablero al día; plan funcional e interfaz Excel registrados | PR #3, #7, #10 | Nada | docs/demo.md (guion); monitoreo de PRs |
+| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13 FUSIONADOS: Groq, contrato v1.2, Excel funcional | PR #9, #12, #13 | Nada | Apoyo a Codex si el contrato cambia |
+| Codex | `ia/codex-frontend` | Frontend fusionado (PR #4 y #11); PENDIENTE rehacer la interfaz como Excel | PR #4, #11 | Rehacer `index.html` y `styles.css` como Excel (ver plan) | Interfaz Excel; probar micrófono y lector de pantalla |
+| Humberto | `humano/humberto-backend` | PR #8, #11, #13 FUSIONADOS; servicio Render en vivo con la versión nueva | `dad0c5b`, PR #8, #11, #13 | Cambiar rama principal a `main` | Probar flujo completo en vivo con llave; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
 
 ## Hito 1 (jueves): escuchar un comando, cambiar una celda, anunciar su valor, exportar un XLSX que abra
 
 Estado: cumplido y publicado en Render. Validador 14/14 verde. Libro en vivo
-en la página (PR #11).
+en la página (PR #11). Excel funcional (PR #13).
 
 ## Viernes 11 dic: integración y pruebas
 
-- Poner GROQ_API_KEY en Render: HECHO por Humberto; verificado en vivo.
-- Versión funcional: hoja en blanco, cualquier tabla, sumas, gráficas.
-- Conectar frontend con el backend real; probar micrófono y lector de pantalla.
+- GROQ_API_KEY en Render: HECHO por Humberto; verificado en vivo.
+- Versión funcional: HECHA y publicada (hoja en blanco, sumas, gráficas).
+- Interfaz como Excel (Codex): rehacer el layout; la voz manda.
+- Probar el micrófono y el lector de pantalla en persona.
 - Probar el flujo completo desde una sesión nueva; Antigravity reproduce el flujo.
 - Grabar primer video y guardar entrega preliminar cuando esté disponible.
 - Conectar Word solo después de que Excel pase la prueba completa.
@@ -64,12 +60,12 @@ en la página (PR #11).
 1. **LLM del Arquitecto: RESUELTO (Groq gratis).** Claude fusionó el PR #9 con
    Groq (openai/gpt-oss-120b, llave `GROQ_API_KEY`, respaldo de reglas).
    La llave gratis `gsk_` de console.groq.com sí sirve. Sin llave la demo
-   funciona igual, por reglas. Hueco 4 resuelto de facto por el motor propio
-   del backend; `xlrecalc` solo haría falta para Excel arbitrario con
-   cualquier fórmula.
+   funciona igual, por reglas.
 2. **Alcance: funcional general, no solo precios/demo (11 dic 09:54).**
-   Hoja en blanco, cualquier tabla, sumas, gráficas de barras/líneas/circular.
-3. Rama principal: cambiar a `main` en Settings (sigue `ia/claude-contrato`).
-4. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
-5. Render: cuenta humbertosorianotrujillo@gmail.com (Humberto's workspace,
-   HOBBY); jesussorianoevee@gmail.com no tiene cuenta de Render.
+   HECHO (PR #12 y #13).
+3. **Interfaz como Excel (11 dic ~11:03).** PENDIENTE (Codex).
+4. Rama principal: cambiar a `main` en Settings (sigue `ia/claude-contrato`).
+5. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
+6. Render: cuenta humbertosorianotrujillo@gmail.com (Humberto's workspace,
+   HOBBY); auto-deploy On Commit con GitHub; si en ~10 min no se publica solo,
+   lanzar despliegue manual.
