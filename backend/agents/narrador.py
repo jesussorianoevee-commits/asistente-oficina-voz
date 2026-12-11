@@ -5,10 +5,10 @@ def _say(value):
 
 
 def narrate(changes, results, artifacts, notes, active):
-    messages = list(notes)
+    messages = []
     cells = [change for change in changes if not {"chart", "sheet_change", "format"} & set(change)]
     if len(cells) > 1:
-        if notes:  # resumen o deshacer: la nota ya dice qué pasó
+        if any(note.startswith(("Generé", "Deshice", "Ordené")) for note in notes):  # la nota ya dice qué pasó
             cells = []
         sheets = dict.fromkeys(change["sheet"] for change in cells)
         if cells:
@@ -23,6 +23,7 @@ def narrate(changes, results, artifacts, notes, active):
                     messages.append(
                         f"{change['sheet']}, {change['cell']}: cambié {_say(change['before'])} a {_say(after)}."
                     )
+    messages.extend(notes)  # después de las celdas: "Escribí 12 celdas… Di formato de moneda…"
     computed = [row for row in results if row["label"].startswith("Resultado de")]
     if len(computed) > 3:  # columna calculada: no leer cada fila
         messages.append(f"Calculé {len(computed)} fórmulas en {computed[0]['sheet']}, de {computed[0]['cell']} a "

@@ -65,6 +65,9 @@ Operaciones (campo op):
   puede), por ejemplo "A1:C6"; column: letra de la columna para ordenar; order: "asc" (menor a mayor, A a Z) o "desc".
 - add_chart {sheet, type, data, title, anchor}: gráfica. type: "bar" (barras/columnas), "line" (líneas), "pie" (circular/pastel).
   data: rango con la columna de categorías a la izquierda y la fila de encabezados arriba, por ejemplo "A1:B4".
+  data es SIEMPRE un rango de la misma hoja de la gráfica, sin nombre de hoja. Para graficar en una hoja nueva
+  (Resumen) los datos de otra, primero escribe ahí la tabla con títulos y fórmulas que traigan los valores
+  (A1 "Concepto", B1 "Monto", A2 "Ventas", B2 "=Hoja1!C6"…) y grafica ese rango.
   pie solo con una columna de números (rango de 2 columnas). anchor: en la fila 2, dejando una columna vacía a la derecha de la tabla (tabla en A:B → anchor "D2"). title: texto o null.
 - add_sheet {name}: crea una hoja (pestaña) nueva con ese nombre, con mayúscula inicial. En la misma solicitud
   puedes seguir con set_cell, set_formula o add_chart en esa hoja nueva. Para traer datos de otra hoja usa
@@ -172,8 +175,17 @@ def _to_contract(data, workbook):
     operations, created = [], set()
     for item in data["operations"]:
         op = item["op"]
+        # Errores de forma frecuentes en los modelos chicos: se acomodan en vez de rechazar todo el plan.
+        if op == "set_cell" and isinstance(item.get("value"), str) and item["value"].startswith("=") and not item.get("formula"):
+            item = {**item, "formula": item["value"], "value": None}
         if op == "set_cell" and item.get("value") is None and item.get("formula"):
-            op = "set_formula"  # el modelo a veces pone la fórmula con la operación equivocada
+            op = "set_formula"
+        if op == "add_sheet" and not item.get("name") and item.get("sheet"):
+            item = {**item, "name": item["sheet"]}
+        if op == "add_chart" and "!" in str(item.get("data") or ""):
+            # Datos de otra hoja: la gráfica va junto a sus datos (no se puede graficar entre hojas).
+            prefix, data = str(item["data"]).rsplit("!", 1)
+            item = {**item, "sheet": next((n for n in workbook if n.lower() == prefix.strip("'").lower()), prefix.strip("'")), "data": data}
         if op == "build_report":
             if not {"Ventas", "Presupuesto"} <= set(workbook):
                 raise ValueError("build_report sin hojas de ventas")
