@@ -2,7 +2,7 @@
 
 Dueño: Claude (`ia/claude-contrato`). Fuente de verdad: documento maestro §3.
 
-- `ejemplos-v1.json`: 6 recorridos completos (Frontend → Escucha → Arquitecto → Constructor → Narrador → Frontend). **Fixtures compartidos**: backend y frontend prueban contra estos mismos.
+- `ejemplos-v1.json`: recorridos completos (Frontend → Escucha → Arquitecto → Constructor → Narrador → Frontend). **Fixtures compartidos**: backend y frontend prueban contra estos mismos.
 - `check_examples.py`: valida los ejemplos contra las reglas del contrato. `python contracts/check_examples.py`
 
 Cualquier cambio al contrato: revisión de Humberto + Codex + Claude, y se actualiza `ejemplos-v1.json` en el mismo PR.
@@ -36,6 +36,21 @@ Compatibles hacia atrás con v1: solo agregan una operación (`set_formula`) y u
 | 11 | **Una aclaración no tiene memoria:** tras `needs_clarification`, el frontend manda solo "Centro, a ciento diez" y Arquitecto no sabe de qué se habla. | El servidor guarda la última pregunta pendiente por sesión y Escucha agrega `context:{last_question,last_transcript}` al mensaje hacia Arquitecto (solo si la respuesta anterior fue `needs_clarification`). El frontend no cambia. Ejemplo: `clarify_followup`. |
 | 12 | Códigos HTTP | Siempre cuerpo JSON con la forma del contrato. `ok`/`needs_clarification` → 200; `REVISION_CONFLICT` → 409; `BAD_REQUEST` → 400; `FORBIDDEN` → 403; `SESSION_NOT_FOUND` → 404; `INVALID_*`/`UNKNOWN_SHEET`/`NOTHING_TO_UNDO` → 422. El frontend de Codex ya acepta cualquier código si `status=="error"`. |
 | 13 | Descarga | `GET /api/files/{file_id}`: comprueba que la sesión (cookie) sea la dueña; `file_id` no adivinable; `Content-Disposition` con `filename`. |
+
+## v1.2 · Versión funcional: hoja en blanco y gráficas (11 dic, decisión de Humberto)
+
+Compatible hacia atrás: agrega una operación (`add_chart`), un valor de inicio de sesión y una clave opcional en `changes`. Escenarios: `blank_set_cell`, `add_chart_ok`, `add_chart_rejected`.
+
+| # | Tema | Decisión |
+|---|---|---|
+| 14 | **Hoja en blanco** | `POST /api/sessions` con `{"demo": false}` crea un libro con una sola hoja `Hoja1` vacía, celda activa `Hoja1!A1`, revisión 0. `{"demo": true}` sigue igual (Ventas/Presupuesto). Cualquier otro cuerpo → 400. Una tabla dictada se arma con varias `set_cell` en una solicitud (atómico, regla 7). |
+| 15 | **Gráficas** | Nueva op `add_chart {sheet, type, data, title, anchor}`. `type`: `bar`, `line` o `pie`. `data`: rango `A1:B4` dentro de `sheet`; primera columna = categorías, primera fila = encabezados, el resto números. `title`: texto o `null`. `anchor`: celda donde va la esquina de la gráfica. |
+| 15b | Validación | Rango mal escrito, invertido o de más de 1 000 celdas, sin al menos una columna de números, o `pie` con más de una serie → `INVALID_OPERATION`, libro intacto. Hoja inexistente → `UNKNOWN_SHEET`. |
+| 15c | Respuesta | La gráfica es un cambio: revisión +1 y una entrada en `changes` con `cell = anchor`, `before: null`, `after: null` y la clave extra `chart: {type, data, title}`. `undo` la quita. Narrador: "Agregué una gráfica de barras de A1:B4 en la hoja Hoja1." |
+| 15d | Exportación | XLSX: `openpyxl.chart` (`BarChart`, `LineChart`, `PieChart`) con `Reference` al mismo rango, anclada en `anchor`. DOCX: sin gráfica por ahora; una línea de texto "Gráfica de barras: título (A1:B4)". |
+| 16 | **Sumas y fórmulas por voz** | Ya decidido en huecos 1 y 1b (`set_formula`, nombres en inglés). Lo que la persona dice → lo que se guarda: suma → `SUM`, promedio → `AVERAGE`, máximo → `MAX`, mínimo → `MIN`, contar → `COUNT`, si → `IF`, buscarv → `VLOOKUP`. **Pendiente backend:** el Constructor de `main` aún no tiene `set_formula` ni evaluador. |
+
+No entra en v1.2: formato (negritas, títulos), tablas dinámicas, formato condicional, macros.
 
 ## Casos límite del planificador (Arquitecto)
 
