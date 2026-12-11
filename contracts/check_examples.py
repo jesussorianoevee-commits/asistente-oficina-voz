@@ -17,6 +17,7 @@ OPS = {  # op -> argumentos obligatorios (opcionales extra: set_cell.literal)
     "undo": set(),
     "export": {"format"},
     "add_chart": {"sheet", "type", "data", "title", "anchor"},  # v1.2, decision 15
+    "add_sheet": {"name"},  # v1.2.1, decision 17
 }
 CHART_TYPES = {"bar", "line", "pie"}
 RANGE = re.compile(r"([A-Z]{1,2})([1-9][0-9]{0,2}):([A-Z]{1,2})([1-9][0-9]{0,2})")
@@ -105,7 +106,8 @@ def check(s):
     # La revision sube 1 solo si hubo cambios; nunca baja.
     assert cn["revision"] == before + (1 if cn["changes"] else 0), f"{n}: revision"
     for c in cn["changes"]:
-        assert {"sheet", "cell", "before", "after"} <= set(c) <= {"sheet", "cell", "before", "after", "chart"}, f"{n}: change"
+        assert {"sheet", "cell", "before", "after"} <= set(c) <= {"sheet", "cell", "before", "after", "chart", "sheet_change"}, f"{n}: change"
+        assert c.get("sheet_change") in (None, "added", "removed"), f"{n}: sheet_change"
         if "chart" in c:
             assert set(c["chart"]) == {"type", "data", "title"} and c["before"] is None and c["after"] is None, f"{n}: change de grafica"
     for a in cn["artifacts"]:

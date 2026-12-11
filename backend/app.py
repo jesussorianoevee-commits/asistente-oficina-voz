@@ -6,6 +6,7 @@ from .routes import make_routes
 def create_app():
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+    app.json.sort_keys = False  # las pestañas del libro en vivo, en el orden del libro
     app.register_blueprint(make_routes())
 
     @app.after_request

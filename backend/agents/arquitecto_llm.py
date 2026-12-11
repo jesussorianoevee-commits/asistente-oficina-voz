@@ -31,6 +31,7 @@ OPS = {
     "build_report": (),
     "explain_result": ("branch",),
     "undo": (),
+    "add_sheet": ("name",),
     "export": ("format",),
 }
 REPORT = {"actual_sheet": "Ventas", "budget_sheet": "Presupuesto", "summary_sheet": "Resumen"}
@@ -43,7 +44,8 @@ aclaración, en JSON. El libro puede ser la demo de ventas (hojas Ventas y Presu
 Operaciones (campo op):
 - set_cell {sheet, cell, value}: escribe un número o un texto en una celda. Una tabla dictada son varias set_cell,
   en orden, por ejemplo encabezados en la fila 1 y datos abajo. Si no dicen dónde, empieza en A1 de la hoja activa
-  o en la primera fila libre debajo de lo que ya hay.
+  o en la primera fila libre debajo de lo que ya hay. Toda tabla nueva lleva encabezados en su primera fila
+  (por ejemplo Concepto y Total), aunque la persona no los diga.
 - set_formula {sheet, cell, formula}: fórmula de Excel con nombres EN INGLÉS: SUM, AVERAGE, MAX, MIN, COUNT, IF, VLOOKUP
   ("suma" = SUM, "promedio" = AVERAGE, "máximo" = MAX, "mínimo" = MIN, "contar" = COUNT, "si" = IF, "buscarv" = VLOOKUP).
   Empieza con "=" y usa comas, por ejemplo "=SUM(B2:B5)". Ninguna otra función. Si no dicen dónde poner el resultado,
@@ -51,6 +53,9 @@ Operaciones (campo op):
 - add_chart {sheet, type, data, title, anchor}: gráfica. type: "bar" (barras/columnas), "line" (líneas), "pie" (circular/pastel).
   data: rango con la columna de categorías a la izquierda y la fila de encabezados arriba, por ejemplo "A1:B4".
   pie solo con una columna de números (rango de 2 columnas). anchor: en la fila 2, dejando una columna vacía a la derecha de la tabla (tabla en A:B → anchor "D2"). title: texto o null.
+- add_sheet {name}: crea una hoja (pestaña) nueva con ese nombre, con mayúscula inicial. En la misma solicitud
+  puedes seguir con set_cell, set_formula o add_chart en esa hoja nueva. Para traer datos de otra hoja usa
+  fórmulas con el nombre de la hoja, por ejemplo "=SUM(Ventas!B2:B3)" o "='Mis datos'!B2".
 - build_report: compara ventas contra presupuesto por sucursal. SOLO si existen las hojas Ventas y Presupuesto.
 - explain_result {branch}: explica de dónde sale la desviación de una sucursal y dice su valor (solo en el libro de ventas).
   branch = nombre exacto de la sucursal, o null para todas.
@@ -95,10 +100,12 @@ SCHEMA = {
                     "data": _NULLABLE_STR,
                     "title": _NULLABLE_STR,
                     "anchor": _NULLABLE_STR,
+                    "name": _NULLABLE_STR,
                     "branch": _NULLABLE_STR,
                     "format": _NULLABLE_STR,
                 },
-                "required": ["op", "sheet", "cell", "value", "formula", "type", "data", "title", "anchor", "branch", "format"],
+                "required": ["op", "sheet", "cell", "value", "formula", "type", "data", "title", "anchor", "name", "branch",
+                             "format"],
                 "additionalProperties": False,
             },
         },
@@ -144,7 +151,7 @@ def _to_contract(data, workbook):
         if not data.get("question"):
             raise ValueError("clarify sin pregunta")
         return [], data["question"].strip()
-    operations = []
+    operations, created = [], set()
     for item in data["operations"]:
         op = item["op"]
         if op == "build_report":
@@ -157,7 +164,9 @@ def _to_contract(data, workbook):
                        if value is None and op != "explain_result" and key != "title"]
             if missing:
                 raise ValueError(f"{op} sin {missing}")
-        if "sheet" in args and args["sheet"] not in workbook:
+        if op == "add_sheet":
+            created.add(str(args["name"]).strip())
+        if "sheet" in args and args["sheet"] not in workbook and args["sheet"] not in created:
             raise ValueError(f"hoja inexistente {args['sheet']}")
         if op == "export" and args["format"] not in ("xlsx", "docx"):
             raise ValueError(f"formato {args['format']}")
