@@ -1,6 +1,7 @@
 """Turn the Spanish demo vocabulary into typed workbook operations."""
 
 import re
+from difflib import get_close_matches
 import unicodedata
 
 
@@ -179,6 +180,16 @@ def _single(words, active, workbook):
             return [], "Puedo exportar Excel o Word. ¿Cuál formato prefieres?"
         return [_operation("export", format=name) for name in _export_formats(words)], None
     return [], "¿Quieres comparar ventas, cambiar una cifra, revisar su origen o exportar un archivo?"
+
+
+UPLOAD_HINT = "Para trabajar con tu Excel di «Sube un archivo», o pulsa el botón Subir archivo, y elige el archivo."
+
+
+def upload_hint(transcript):
+    """Pide subir o abrir un archivo (aunque el reconocimiento diga «archibo»): eso lo hace el navegador, no el modelo."""
+    words = re.findall(r"\w+", normalize(transcript))
+    verb = any(w.startswith(("sub", "carg", "abr", "import")) for w in words)
+    return UPLOAD_HINT if verb and any(get_close_matches(w, ["archivo", "documento", "excel"], cutoff=0.7) for w in words) else None
 
 
 def plan(transcript, mode, active, workbook, clarification=None):

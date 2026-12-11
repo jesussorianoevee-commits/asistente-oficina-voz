@@ -101,4 +101,14 @@ from backend.agents.narrador import narrate
 cells = [{"sheet": "Hoja1", "cell": c, "before": None, "after": 1} for c in ("A1", "B1")]
 speech = narrate(cells + [{"sheet": "Hoja1", "format": {"range": "B1"}}], [], [], ["Di formato de moneda a Hoja1, B1."], {"sheet": "Hoja1", "cell": "A1"})
 assert speech.startswith("Escribí 2 celdas") and "formato" in speech, speech
+
+# 9. Valor que ya estaba: confirma en vez de solo "Celda activa"; subir archivo guía al diálogo sin modelo.
+A1 = {"sheet": "Hoja1", "cell": "B2"}
+assert narrate([], [], [], [], A1, value=150, edited=True) == "Hoja1, B2 ya tenía 150. No hizo falta cambiar nada."
+assert narrate([], [], [], [], A1, value=150) == "Celda activa: Hoja1, B2, con 150."
+from backend.agents.arquitecto import upload_hint
+for said in ("Sube un archibo", "Sube un archivo.", "carga el documento", "Abre mi Excel", "quiero subir un arcivo"):
+    assert upload_hint(said), said
+for said in ("Sube el valor de B2 a 100", "Suma la columna B", "Exporta a Excel", "Abre la hoja Ventas"):
+    assert not upload_hint(said), said
 print("OK")

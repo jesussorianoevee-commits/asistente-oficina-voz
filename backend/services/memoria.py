@@ -5,6 +5,7 @@ from re import search
 from secrets import token_urlsafe
 from threading import Lock
 
+from ..agents.arquitecto import upload_hint
 from ..agents.arquitecto_llm import PlannerUnavailable, plan
 from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
 from ..agents.exports import export_file
@@ -135,6 +136,9 @@ class Memory:
         request_id, transcript = body["request_id"], body["transcript"]
         if body["expected_revision"] != session.revision:
             return error_response(request_id, "REVISION_CONFLICT", "El libro cambió. Revisa la versión actual.", session)
+        hint = upload_hint(transcript) if body["mode"] == "command" else None
+        if hint:  # sin modelo ni cambio de revisión; la persona termina en el diálogo del navegador
+            return envelope(request_id, session.revision, session.book.active, speech=hint), 200
         try:
             operations, question = plan(
                 transcript, body["mode"], session.book.active, session.book.sheets, session.clarification,
@@ -172,7 +176,9 @@ class Memory:
         session.files.update(files)
         return envelope(
             request_id, revision, candidate.active, changes=changes, results=results, artifacts=artifacts,
-            speech=narrate(changes, results, artifacts, notes, candidate.active),
+            speech=narrate(changes, results, artifacts, notes, candidate.active,
+                           value=candidate.sheets.get(candidate.active["sheet"], {}).get(candidate.active["cell"]),
+                           edited=any(o["op"] in ("set_cell", "set_formula") for o in operations)),
         ), 200
 
     @staticmethod
