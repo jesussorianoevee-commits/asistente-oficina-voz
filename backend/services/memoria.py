@@ -9,6 +9,7 @@ from ..agents.arquitecto_llm import PlannerUnavailable, plan
 from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
 from ..agents.exports import export_file
 from ..agents.narrador import narrate
+from .importar import UploadError, import_xlsx
 
 
 @dataclass
@@ -72,6 +73,21 @@ class Memory:
             session_id = token_urlsafe(32)
             self.sessions[session_id] = Session(book=demo_workbook() if demo else blank_workbook())
             return session_id
+
+    def upload(self, session_id, filename, data):
+        """Reemplaza el libro de la sesión por el .xlsx subido. Devuelve (cuerpo, estado HTTP)."""
+        session = self.sessions.get(session_id)
+        if session is None:
+            return error_response(None, "SESSION_NOT_FOUND", "Inicia una nueva sesión de demostración.")
+        try:
+            book, summary = import_xlsx(filename, data)
+        except UploadError as error:
+            return error_response(None, "BAD_REQUEST", str(error), session)
+        with session.lock:
+            session.book, session.history, session.clarification = book, [], None
+            session.revision += 1
+            return {"schema_version": 1, "status": "ok", "revision": session.revision,
+                    "active": book.active, "error": None, **summary}, 200
 
     def download(self, session_id, file_id):
         session = self.sessions.get(session_id)
