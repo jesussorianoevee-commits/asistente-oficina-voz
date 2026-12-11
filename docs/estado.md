@@ -115,7 +115,8 @@ Interfaz como Excel (PR #20). Subida por voz de punta a punta (PR #25 + #26).
 - Errores vocales probados (13:45): 7/10 bien; 2 arreglos de frontend por
   Muse; 1 arreglo de backend para Claude.
 - Cuentas de usuario (Claude): HECHO, gratis y sin registro (decisión de Humberto 11 dic): cookie + SQLite, saludo por voz que pregunta por discapacidad visual, archivos por cuenta. Contrato decisión 24.
-- Probar el micrófono y el lector de pantalla en persona.
+- App instalable (Claude, PR de PWA): se instala desde Chrome o Edge en Windows y desde Chrome en Android (botón «Instalar app» o menú del navegador); voz en español elegida explícitamente; si el micrófono está bloqueado lo dice en voz alta con los pasos de Windows o Android; botones de 48 px en pantallas táctiles.
+- Probar el micrófono y el lector de pantalla en persona (NVDA o Narrador en Windows, TalkBack en Android).
 - Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
 - Grabar el video (guion en docs/demo.md) y guardar entrega preliminar.
 - Conectar Word solo después de que Excel pase la prueba completa.
