@@ -16,6 +16,142 @@ let handsFree = false;
 let listening = false;
 let speaking = false;
 let voiceDetected = false;
+let book;
+let shownSheet;
+let changed = new Set();
+
+const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
+  String.fromCharCode(65 + ((n - 1) % 26));
+const columnNumber = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+
+function drawBook() {
+  byId("book").hidden = !book;
+  const ref = byId("cell-ref");
+  if (ref) ref.textContent = book ? book.active.cell : "A1";
+  if (!book) return;
+  byId("sheet-tabs").replaceChildren(...Object.keys(book.sheets).map((name) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.textContent = name;
+    tab.setAttribute("aria-pressed", String(name === shownSheet));
+    tab.addEventListener("click", () => { shownSheet = name; drawBook(); });
+    return tab;
+  }));
+  const cells = book.sheets[shownSheet] || {};
+  const formulas = book.formulas[shownSheet] || {};
+  let cols = 4, rows = 5;
+  for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
+    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    cols = Math.max(cols, columnNumber(letters));
+    rows = Math.max(rows, Number(row));
+  }
+  const head = document.createElement("tr");
+  head.append(document.createElement("td"));
+  for (let c = 1; c <= cols; c++) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = columnName(c);
+    head.append(th);
+  }
+  const body = [head];
+  for (let r = 1; r <= rows; r++) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = r;
+    tr.append(th);
+    for (let c = 1; c <= cols; c++) {
+      const ref = columnName(c) + r;
+      const td = document.createElement("td");
+      const value = cells[ref];
+      td.textContent = value ?? "";
+      if (typeof value === "number") td.className = "num";
+      if (formulas[ref]) td.title = formulas[ref];
+      if (changed.has(`${shownSheet}!${ref}`)) td.classList.add("changed");
+      if (book.active.sheet === shownSheet && book.active.cell === ref) td.classList.add("active");
+      tr.append(td);
+    }
+    body.push(tr);
+  }
+  byId("grid").replaceChildren(...body);
+  byId("charts").replaceChildren(...(book.charts || []).filter((c) => c.sheet === shownSheet)
+    .map((spec) => drawChart(spec, cells)));
+}
+
+const CHART_NAMES = { bar: "de barras", line: "de líneas", pie: "circular" };
+const COLORS = ["#145044", "#c2611a", "#4a78b5", "#8a5a9e", "#b0912a"];
+
+function drawChart(spec, cells) {
+  // Vista previa sencilla en SVG; el archivo de Excel lleva la gráfica real de openpyxl.
+  const [start, end] = spec.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+  const cols = [], rows = [];
+  for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
+  for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
+  // Sin renglón de encabezados (el primero ya trae números): todos los renglones son datos.
+  const header = !cols.slice(1).some((c) => typeof cells[c + rows[0]] === "number");
+  const dataRows = header ? rows.slice(1) : rows;
+  const labels = dataRows.map((r) => String(cells[cols[0] + r] ?? ""));
+  const series = cols.slice(1).map((c) => ({
+    name: header ? String(cells[c + rows[0]] ?? c) : c,
+    values: dataRows.map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+  }));
+  const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`);
+  const el = (tag, attrs, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    svg.append(node);
+  };
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  if (spec.type === "pie") {
+    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    let angle = -Math.PI / 2;
+    series[0].values.forEach((v, i) => {
+      const next = angle + (Math.max(0, v) / total) * 2 * Math.PI;
+      const p = (a) => `${W / 2 + 90 * Math.cos(a)} ${H / 2 + 90 * Math.sin(a)}`;
+      el("path", { d: `M${W / 2} ${H / 2} L${p(angle)} A90 90 0 ${next - angle > Math.PI ? 1 : 0} 1 ${p(next)} Z`, fill: COLORS[i % COLORS.length] });
+      el("text", { x: W - 10, y: 20 + i * 18, "text-anchor": "end", fill: COLORS[i % COLORS.length] }, `${labels[i]}: ${v}`);
+      angle = next;
+    });
+  } else {
+    const step = (W - 2 * pad) / Math.max(1, labels.length);
+    const y = (v) => H - pad - (v / max) * (H - 2 * pad);
+    el("line", { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: "#60796d" });
+    series.forEach((s, k) => {
+      if (spec.type === "bar") {
+        const w = (step * 0.7) / series.length;
+        s.values.forEach((v, i) => el("rect", { x: pad + i * step + step * 0.15 + k * w, y: y(v), width: w, height: H - pad - y(v), fill: COLORS[k % COLORS.length] }));
+      } else {
+        el("polyline", { points: s.values.map((v, i) => `${pad + i * step + step / 2},${y(v)}`).join(" "), fill: "none", stroke: COLORS[k % COLORS.length], "stroke-width": 3 });
+      }
+    });
+    labels.forEach((label, i) => el("text", { x: pad + i * step + step / 2, y: H - pad + 16, "text-anchor": "middle" }, label));
+  }
+  el("text", { x: W / 2, y: H + 22, "text-anchor": "middle", "font-weight": 650 },
+    spec.title || `Gráfica ${CHART_NAMES[spec.type]}`);
+  const figure = document.createElement("figure");
+  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
+  figure.append(svg);
+  return figure;
+}
+
+async function refreshBook(changes = []) {
+  try {
+    const reply = await fetch("/api/workbook", { credentials: "same-origin" });
+    if (!reply.ok) return;
+    book = await reply.json();
+    changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
+    // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
+    const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
+    if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
+    if (!(shownSheet in book.sheets)) shownSheet = Object.keys(book.sheets)[0];
+    drawBook();
+  } catch {
+    // La vista es solo apoyo visual; la voz ya dio el resultado.
+  }
+}
 
 function updateControls() {
   byId("controls").disabled = !session;
@@ -24,6 +160,12 @@ function updateControls() {
   retry.hidden = !pending || busy;
   for (const control of sessionForm.elements) control.disabled = busy;
   microphone.setAttribute("aria-pressed", String(handsFree));
+}
+
+function showRevision() {
+  const revision = byId("revision");
+  revision.hidden = !session;
+  revision.textContent = session ? `Revisión del libro: ${session.revision}` : "";
 }
 
 function listen() {
@@ -78,12 +220,14 @@ function addArtifact(artifact) {
 
 function showResult(response) {
   session.revision = response.revision;
-  byId("revision").value = response.revision;
+  showRevision();
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
-    ...changes.map(({ sheet, cell, before, after }) =>
-      `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
+    ...changes.map(({ sheet, cell, before, after, chart, sheet_change }) => sheet_change
+      ? `Hoja ${sheet} ${sheet_change === "added" ? "creada" : "quitada"}`
+      : chart ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
+      : `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
     ...results.map(({ label, sheet, cell, value }) =>
       `${label}: ${value} (${sheet}, ${cell})`),
   ];
@@ -93,6 +237,7 @@ function showResult(response) {
     return item;
   }));
   artifacts.forEach(addArtifact);
+  void refreshBook(changes);
   const message = status === "needs_clarification" ? question :
     status === "error" ? (speech || error?.message) : speech;
   const fallback = rows.join(". ") || "Solicitud procesada.";
@@ -160,24 +305,52 @@ function submit(value) {
   void send();
 }
 
-sessionForm.addEventListener("submit", (event) => {
+sessionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const id = byId("session-id").value.trim();
-  const revision = byId("revision").valueAsNumber;
-  if (!id || !Number.isSafeInteger(revision) || revision < 0) return;
-  if (pending && id === session.id) {
-    announce("Reintenta la solicitud pendiente antes de volver a conectar esta sesión.");
-    return;
-  }
+  const demo = event.submitter?.value !== "blank";
+  if (busy) return;
+  busy = true;
   if (recognition) stopVoice("Micrófono pausado.");
-  session = { id, revision };
+  session = null;
   pending = null;
   files.clear();
   transcript.value = "";
+  byId("mode").value = "command";
   for (const id of ["active", "details", "artifacts"]) byId(id).replaceChildren();
+  book = null;
+  drawBook();
+  showRevision();
   updateControls();
-  announce(`Sesión configurada en la revisión ${revision}.`);
-  (recognition ? microphone : transcript).focus();
+  byId("status").textContent = "Abriendo la sesión con datos de ejemplo.";
+  let message;
+  try {
+    const reply = await fetch("/api/sessions", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ demo }),
+    });
+    if (!reply.ok) throw new Error("No se pudo iniciar la sesión");
+    const { schema_version, session_id, revision } = await reply.json();
+    if (schema_version !== 1 || typeof session_id !== "string" || !session_id.trim() ||
+        !Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error("Respuesta de sesión inválida");
+    }
+    session = { id: session_id, revision };
+    message = demo
+      ? `Demo de ventas abierta, con las hojas Ventas y Presupuesto. Revisión ${revision}.`
+      : "Hoja en blanco lista. Estás en Hoja1, celda A1. Dicta tu tabla.";
+    void refreshBook();
+  } catch {
+    message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
+  } finally {
+    busy = false;
+    showRevision();
+    updateControls();
+    announce(message);
+    const target = session ? (recognition ? microphone : transcript) : byId("start-session");
+    target.focus();
+  }
 });
 
 commandForm.addEventListener("submit", (event) => {

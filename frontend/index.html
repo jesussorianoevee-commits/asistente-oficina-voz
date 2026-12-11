@@ -8,52 +8,54 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Oficina por voz</h1>
-      <p>Analiza ventas por sucursal, corrige cifras y descarga archivos editables.</p>
-    </header>
-    <section aria-labelledby="session-title">
-      <h2 id="session-title">Sesión de trabajo</h2>
+  <div id="app">
+    <header id="toolbar" aria-label="Barra de herramientas">
+      <span id="app-title">Oficina por voz</span>
       <form id="session">
-        <label for="session-id">Identificador de sesión</label>
-        <input id="session-id" required autocomplete="off" spellcheck="false">
-        <label for="revision">Revisión actual del libro</label>
-        <input id="revision" type="number" required min="0" step="1" value="0">
-        <button>Conectar sesión</button>
+        <button id="start-session" value="demo">Demo de ventas</button>
+        <button id="start-blank" value="blank">Hoja en blanco</button>
       </form>
-    </section>
-    <section aria-labelledby="command-title">
-      <h2 id="command-title">Solicitar un trabajo</h2>
-      <form id="command">
-        <fieldset id="controls" disabled>
-          <legend>Entrada</legend>
-          <label for="mode">Modo</label>
+      <label class="toggle"><input id="narration" type="checkbox" checked> Leer en voz alta</label>
+      <ul id="artifacts" aria-label="Archivos para descargar"></ul>
+    </header>
+    <form id="command" aria-label="Solicitar un trabajo">
+      <fieldset id="controls" disabled>
+        <div id="voicebar">
+          <button id="microphone" type="button" aria-pressed="false">Micrófono</button>
+          <label for="mode" class="visually-hidden">Modo de entrada</label>
           <select id="mode">
             <option value="command">Comando</option>
             <option value="dictation">Dictado en la celda activa</option>
           </select>
-          <button id="microphone" type="button" aria-pressed="false">Micrófono</button>
-          <label for="transcript">Solicitud</label>
-          <textarea id="transcript" rows="3" required></textarea>
-          <button id="send">Enviar solicitud</button>
-          <button id="retry" type="button" hidden>Reintentar solicitud</button>
-        </fieldset>
-      </form>
-      <label class="toggle"><input id="narration" type="checkbox" checked> Leer respuestas en voz alta</label>
+        </div>
+        <div id="formula-bar" aria-label="Barra de fórmulas">
+          <span id="cell-ref" aria-label="Celda activa">A1</span>
+          <label for="transcript" class="visually-hidden">Solicitud</label>
+          <textarea id="transcript" rows="1" required placeholder="Di o escribe tu solicitud…"></textarea>
+          <button id="send">Enviar</button>
+          <button id="retry" type="button" hidden>Reintentar</button>
+        </div>
+      </fieldset>
+    </form>
+    <main id="sheet-area">
+      <div id="empty-state">
+        <p>Inicia con la demo de ventas o con una hoja en blanco para empezar.</p>
+        <p>Por ejemplo: «Compara las ventas con el presupuesto por sucursal», «Escribe en A1 Producto y en B1 Piezas», «Suma la columna B», «Haz una gráfica de barras».</p>
+      </div>
+      <section aria-labelledby="book-title" id="book" hidden>
+        <h2 id="book-title" class="visually-hidden">Libro de Excel en vivo</h2>
+        <div class="grid-wrap"><table id="grid"></table></div>
+        <div id="charts"></div>
+      </section>
+    </main>
+    <div id="sheet-tabs-bar"><div id="sheet-tabs" role="group" aria-label="Hojas del libro"></div></div>
+    <footer id="statusbar">
+      <p id="status" role="status" aria-atomic="true">Inicia una sesión para empezar.</p>
       <p id="voice-status" role="status">Activa el micrófono para enviar comandos por voz. Di «Pausa el micrófono» para detenerlo.</p>
-      <p>Por ejemplo, «Compara las ventas con el presupuesto por sucursal».</p>
-    </section>
-    <section aria-labelledby="result-title">
-      <h2 id="result-title">Resultado</h2>
-      <p id="status" role="status" aria-atomic="true">Conecta una sesión para empezar.</p>
       <p id="active"></p>
+      <p id="revision" hidden></p>
       <ul id="details"></ul>
-    </section>
-    <section aria-labelledby="files-title">
-      <h2 id="files-title">Archivos para descargar</h2>
-      <ul id="artifacts"></ul>
-    </section>
-  </main>
+    </footer>
+  </div>
 </body>
 </html>
