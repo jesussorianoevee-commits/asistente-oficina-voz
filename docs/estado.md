@@ -62,8 +62,8 @@ Narrador anuncia nombre, hojas, filas y encabezados. Prueba en vivo con un
 Excel real: hoja Ventas importada con fórmula =SUM(B2:B3) = 130; edición por
 voz «Cambia B2 a sesenta» (B2 50→60, B4 recalcula a 140); exportación
 verificada en el archivo descargado (fórmula y valor 140). Espec en
-`docs/subir-documento-por-voz.md`. Alcance hoy: `.xlsx`. Si sobra tiempo:
-`.docx` solo para dictarlo.
+`docs/subir-documento-por-voz.md`. Alcance: `.xlsx`; y `.docx` para que se lo
+lean (Claude, contrato decisión 25): párrafo N = fila N de la hoja Documento.
 
 ## Pruebas con clics reales y con errores de voz (11 dic ~13:41–13:45)
 
@@ -98,7 +98,7 @@ qué pasó.
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
 | Muse | `ia/muse-coordinacion` | Tablero; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida (PR #25), errores vocales en frontend (PR #27) | PR #20, #21, #23, #25, #27 | Nada | Monitoreo de PRs; video |
-| Claude | `ia/claude-pwa` | Todo lo asignado FUSIONADO y verificado en vivo: Groq + Qwen, contrato v1.2–v1.5, Excel funcional, funciones corporativas, subida backend (#26), cuentas sin registro + saludo por voz (#28), arreglos del Arquitecto (#29), app instalable Windows/Android (#30) | PR #9, #12–#15, #17–#19, #24, #26, #28–#30 | Nada | `.docx` solo para dictar (si sobra tiempo) |
+| Claude | `ia/claude-pwa` | Todo lo asignado FUSIONADO y verificado en vivo: Groq + Qwen, contrato v1.2–v1.5, Excel funcional, funciones corporativas, subida backend (#26), cuentas sin registro + saludo por voz (#28), arreglos del Arquitecto (#29), app instalable Windows/Android (#30) | PR #9, #12–#15, #17–#19, #24, #26, #28–#30 | Nada | `.docx` para leerlo: HECHO (contrato decisión 25) |
 | Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) y el frontend de subida (PR #25) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | Hasta PR #30 FUSIONADOS; main 291e249 desplegado y verificado 17:30 | `291e249` | — | Probar en persona: micrófono, instalar en Windows y Android, NVDA/Narrador/TalkBack; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |

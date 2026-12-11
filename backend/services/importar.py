@@ -29,13 +29,15 @@ def _value(v):
 
 
 def import_xlsx(filename, data):
-    """Devuelve (Workbook, resumen). Lanza UploadError con mensaje en español."""
-    if not isinstance(filename, str) or not filename.lower().endswith(".xlsx"):
-        raise UploadError("Solo puedo abrir archivos de Excel con extensión .xlsx.")
+    """Devuelve (Workbook, resumen). Lanza UploadError con mensaje en español. Un .docx se abre para leerlo."""
+    if not isinstance(filename, str) or not filename.lower().endswith((".xlsx", ".docx")):
+        raise UploadError("Solo puedo abrir archivos de Excel (.xlsx) o de Word (.docx).")
     if not data:
         raise UploadError("El archivo está vacío.")
     if len(data) > MAX_BYTES:
         raise UploadError("El archivo es demasiado grande. El máximo es 2 megabytes.")
+    if filename.lower().endswith(".docx"):
+        return import_docx(filename, data)
     try:
         formulas_wb = load_workbook(BytesIO(data))
         values_wb = load_workbook(BytesIO(data), data_only=True)
@@ -85,5 +87,45 @@ def import_xlsx(filename, data):
     speech += f", con los encabezados {', '.join(headers)}." if headers else "."
     if skipped:
         speech += f" Dejé fuera {skipped} celdas por exceder los límites."
+    speech += " Ya puedes pedir que te lo lea o editarlo por voz."
     return book, {"filename": filename, "sheets": names, "rows": rows[first], "columns": cols[first],
                   "headers": headers, "skipped": skipped, "speech": speech}
+
+
+def import_docx(filename, data):
+    """Word solo para leerlo en voz alta: párrafo N en la fila N de la hoja Documento,
+    y cada tabla en su propia hoja. Editar el Word por voz es otro flujo (no entra)."""
+    from docx import Document
+
+    try:
+        doc = Document(BytesIO(data))
+    except Exception:  # python-docx lanza varios tipos con archivos dañados
+        raise UploadError("No pude abrir el archivo. Parece dañado o no es un Word válido.")
+    paragraphs = [p.text.strip()[:2000] for p in doc.paragraphs if p.text.strip()]
+    paragraphs = paragraphs[:MAX_ROWS]
+    sheets = {"Documento": {f"A{i}": t for i, t in enumerate(paragraphs, 1)}}
+    for n, table in enumerate(doc.tables[:MAX_SHEETS - 1], 1):
+        cells = {}
+        for r, row in enumerate(table.rows[:MAX_ROWS], 1):
+            for c, cell in enumerate(row.cells[:MAX_COLS], 1):
+                text = cell.text.strip()[:2000]
+                if text:
+                    cells[f"{get_column_letter(c)}{r}"] = _number(text)
+        sheets[f"Tabla {n}"] = cells
+    book = Workbook(sheets, {"sheet": "Documento", "cell": "A1"})
+    tables = len(sheets) - 1
+    speech = f"Abrí {filename}. Tiene {len(paragraphs)} {'párrafo' if len(paragraphs) == 1 else 'párrafos'}"
+    speech += f" y {tables} {'tabla' if tables == 1 else 'tablas'}." if tables else "."
+    if paragraphs:
+        speech += f" Empieza así: {paragraphs[0][:300]}. Di «Léeme la fila 2» para el segundo párrafo, o «Léeme la tabla» para todo."
+    return book, {"filename": filename, "sheets": list(sheets), "rows": len(paragraphs), "columns": 1,
+                  "headers": [], "skipped": 0, "speech": speech}
+
+
+def _number(text):
+    """Las cifras de una tabla de Word llegan como texto: «1,250.50» -> 1250.5 para poder sumarlas."""
+    try:
+        value = float(text.replace(",", "").replace("$", "").strip())
+    except ValueError:
+        return text
+    return int(value) if value.is_integer() else value
