@@ -4,7 +4,7 @@ def _say(value):
     return round(value, 2) if isinstance(value, float) else value
 
 
-def narrate(changes, results, artifacts, notes, active):
+def narrate(changes, results, artifacts, notes, active, value=None, edited=False):
     messages = []
     cells = [change for change in changes if not {"chart", "sheet_change", "format"} & set(change)]
     if len(cells) > 1:
@@ -38,4 +38,9 @@ def narrate(changes, results, artifacts, notes, active):
         f"Preparé {'Excel' if item['format'] == 'xlsx' else 'Word'} de la revisión {item['revision']}."
         for item in artifacts
     )
-    return " ".join(messages) or f"Celda activa: {active['sheet']}, {active['cell']}."
+    if messages:
+        return " ".join(messages)
+    where = f"{active['sheet']}, {active['cell']}"
+    if edited:  # pidió escribir lo que ya estaba: confirmar en vez de solo decir dónde está
+        return f"{where} ya tenía {_say(value)}. No hizo falta cambiar nada."
+    return f"Celda activa: {where}" + (f", con {_say(value)}." if value is not None else ".")

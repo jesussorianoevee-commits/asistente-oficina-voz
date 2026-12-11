@@ -80,10 +80,10 @@ varras» como gráfica de barras, frase incompleta y número dudoso
 ARREGLADOS por Muse (PR por abrir):** «Leme la tabla» no activaba la lectura
 (ahora «leme» se acepta como «léeme»); «Sube un archibo» no abría el diálogo
 (ahora el sustantivo se acepta si se parece a «archivo»/«documento»,
-distancia ≤ 2). **1 fallo de backend, PARA CLAUDE:** ante «Sube un archibo»
+distancia ≤ 2). **1 fallo de backend, ARREGLADO por Claude (PR de arreglos):** ante «Sube un archibo»
 el Arquitecto respondió «No puedo subir archivos directamente», falso: el
 Arquitecto debe saber que la subida existe y guiar al diálogo («Di Sube un
-archivo y elige el archivo»). **Detalle menor, PARA CLAUDE:** cuando el
+archivo y elige el archivo»). **Detalle menor, ARREGLADO por Claude (ahora dice «B2 ya tenía 150. No hizo falta cambiar nada»):** cuando el
 valor ya es el pedido, la narración dice solo «Celda activa» sin confirmar
 qué pasó.
 
@@ -92,7 +92,7 @@ qué pasó.
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
 | Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida fusionado (PR #25), arreglo de errores vocales en frontend (PR por abrir) | PR #20, #21, #23, #25 | Nada | Monitoreo de PRs; video |
-| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | Cuentas HECHAS (PR #28). **Arquitecto debe conocer la subida (ver arriba)** | Enseñar al Arquitecto la subida; narración cuando el valor no cambia |
+| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | Cuentas HECHAS (PR #28). Subida en el Arquitecto y narración sin cambio: ARREGLADOS | — |
 | Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) y el frontend de subida (PR #25) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22, #24, #25, #26 FUSIONADOS; main en 783b005, Render en vivo verificado 13:45 | `783b005` | — | Probar micrófono en persona; probar Word; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
