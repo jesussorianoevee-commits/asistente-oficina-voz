@@ -1,15 +1,18 @@
 # Estado del equipo — Asistente de oficina por voz (Deskathon 2026)
 
-Actualizado: viernes 11 dic 2026, ~11:40 CST. Dueño: Muse.
+Actualizado: viernes 11 dic 2026, ~12:25 CST. Dueño: Muse.
 Regla: cada PR actualiza su línea en esta tabla antes de fusionarse.
 Formato de actualización: estado · rama/commit · qué probé y resultado ·
 bloqueo o decisión pendiente · siguiente acción y dueño.
 
-Verificación de Muse del 11 dic ~11:40 (Render, main 56b15782, PR #18):
-sesión en blanco 201, tabla dictada 6 celdas, =SUM(B2:B3) = 130, gráfica de
-barras real en el xlsx, hoja nueva Compras por voz, «Lee el libro» funciona.
-Antes del #18, Groq se saturó (429 repetidos, la suma quedó en 0) y el
-respaldo de reglas no entró; el #18 lo ataca con Qwen.
+Verificación de Muse del 11 dic ~12:20 (Render, main 3c5371d0, PR #22):
+interfaz Excel en vivo, sesión en blanco 201, tabla dictada 6 celdas,
+=SUM(B2:B3) = 130. Ojo: la conexión se cortó dos veces al verificar
+(instancia gratuita recién desplegada); calentar el servicio antes de grabar.
+
+Rama principal: `main` desde el 11 dic ~11:55 (antes `ia/claude-contrato`).
+Las ramas nuevas salen de `main` y fusionan limpio. Los PR #16 y #10
+quedaron reemplazados por #20 y #21 (base vieja, conflictos).
 
 ## Dirección nueva (11 dic 09:54, decisión de Humberto): de demo a funcional
 
@@ -32,34 +35,57 @@ Detalle en `plan-excel-por-voz.md`.
 ## Interfaz como Excel (11 dic ~11:03, decisión de Humberto)
 
 La pantalla debe verse como Excel, con las opciones integradas, no como una
-página web. **HECHA por Muse (PR #16, por fusionar): Codex no estará; sin
-cambios de lógica, solo layout + 2 líneas en app.js (celda activa en la barra
-de fórmulas). Verificado: sintaxis JS OK, HTML sin etiquetas sin cerrar, los
-21 IDs que usa app.js existen, CSS con llaves balanceadas.** La voz y el
-lector de pantalla mandan: micrófono grande, narración, foco y aria se quedan.
-Detalle en `plan-excel-por-voz.md`.
+página web. **HECHA y FUSIONADA (PR #20, merge 837aba94) y PUBLICADA
+(main 9ce71ce5, verificado en vivo 12:13):** hoja a pantalla completa, barra
+de herramientas, barra de fórmulas con celda activa, pestañas y estado
+abajo; sin cambios de lógica. Conserva formatos y lectura del libro por voz
+(PR #15 y #18). La voz y el lector de pantalla mandan: micrófono grande,
+narración, foco y aria se quedan. Detalle en `plan-excel-por-voz.md`.
+
+## Subir un documento ya hecho por voz (11 dic ~12:22, decisión de Humberto)
+
+Una persona ciega debe poder subir un documento ya hecho a base de pura voz,
+que el asistente se lo dicte bien, y trabajar y editarlo. **No existe aún:**
+sin input de archivo en el frontend ni ruta de subida en el backend
+(verificado 12:22). Espec en `docs/subir-documento-por-voz.md`.
+
+- «Sube un archivo» abre el diálogo nativo (accesible con lector de
+  pantalla); la voz sola no puede elegir el archivo por seguridad del
+  navegador. Todo lo demás es por voz.
+- Backend: `POST /api/upload`, openpyxl lee el `.xlsx` (fórmulas
+  incluidas); Narrador anuncia nombre, hojas, tamaño y encabezados; los
+  comandos de lectura y edición que ya existen funcionan sobre el libro
+  importado.
+- Alcance hoy: `.xlsx`. Si sobra tiempo: `.docx` solo para dictarlo.
+- Reparto propuesto: Claude backend (ruta + importación + contrato),
+  Muse frontend (botón/input + comando de voz + anuncio). Codex no está.
+- Video: se suma la escena de subir un archivo, escucharlo, corregir una
+  cifra por voz y descargar el editado.
 
 ## Tablero
 
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
-| Muse | `ia/muse-coordinacion` | Tablero al día; plan, interfaz (PR #16) y guion del video (docs/demo.md) listos | PR #3, #7, #10, #16 | Fusionar PR #16 | Monitoreo de PRs; video |
-| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13, #14, #15, #17, #18 FUSIONADOS: Groq, contrato v1.2, Excel funcional, pestañas, funciones corporativas, Qwen | PR #9, #12–#15, #17, #18 | **Cuentas de usuario: no han llegado al repo** | Cuentas (SQLite, registro/login, archivos por usuario) |
-| Codex | `ia/codex-frontend` | No estará (11 dic); Muse hizo la interfaz como Excel (PR #16) | PR #4, #11 | Fusionar PR #16 | Probar micrófono y lector de pantalla |
-| Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18 FUSIONADOS; main en 56b15782, Render en vivo verificado 11:40 | `56b15782` | Cambiar rama principal a `main` | Fusionar PR #16; probar flujo completo en vivo con llave; video |
+| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, espec de subida lista | PR #20, #21 | Nada | Monitoreo de PRs; frontend de subida; video |
+| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13, #14, #15, #17, #18 FUSIONADOS: Groq, contrato v1.2, Excel funcional, pestañas, funciones corporativas, Qwen | PR #9, #12–#15, #17, #18 | **Cuentas de usuario: no han llegado al repo. Subida de documento: por empezar** | Cuentas (SQLite, registro/login, archivos por usuario); subida (`POST /api/upload` + importación) |
+| Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
+| Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22 FUSIONADOS; main en 3c5371d0, Render en vivo verificado 12:20 | `3c5371d0` | — | Integrar subida; probar flujo completo en vivo; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
 
 ## Hito 1 (jueves): escuchar un comando, cambiar una celda, anunciar su valor, exportar un XLSX que abra
 
 Estado: cumplido y publicado en Render. Validador 14/14 verde. Libro en vivo
 en la página (PR #11). Excel funcional (PR #13). Qwen como respaldo (PR #18).
+Interfaz como Excel (PR #20).
 
 ## Viernes 11 dic: integración y pruebas
 
 - GROQ_API_KEY en Render: HECHO por Humberto; verificado en vivo.
 - Versión funcional: HECHA y publicada (hoja en blanco, sumas, gráficas,
   pestañas nuevas, funciones corporativas, lectura del libro por voz).
-- Interfaz como Excel (PR #16): POR FUSIONAR.
+- Interfaz como Excel: HECHA, fusionada (PR #20) y publicada.
+- Subir documento por voz: ESPEC LISTA, por construir (Claude backend,
+  Muse frontend).
 - Cuentas de usuario con login por voz (Claude): PENDIENTE, no ha llegado.
 - Probar el micrófono y el lector de pantalla en persona.
 - Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
@@ -69,13 +95,17 @@ en la página (PR #11). Excel funcional (PR #13). Qwen como respaldo (PR #18).
 ## Decisiones pendientes
 
 1. **LLM del Arquitecto: RESUELTO (Groq gratis + Qwen de respaldo).**
-   PR #9 (Groq gpt-oss-120b) y PR #18 (Qwen como respaldo). La llave gratis
-   `gsk_` de console.groq.com sí sirve. Sin llave la demo funciona por reglas.
+   PR #9 (Groq gpt-oss-120b) y PR #18 (Qwen como respaldo). Sin llave la demo
+   funciona por reglas.
 2. **Alcance: funcional general, no solo precios/demo (11 dic 09:54).**
    HECHO (PR #12, #13, #14, #15, #17).
-3. **Interfaz como Excel (11 dic ~11:03).** HECHA por Muse, PR #16 por fusionar.
+3. **Interfaz como Excel (11 dic ~11:03).** HECHA, fusionada (PR #20) y
+   publicada.
 4. **Cuentas de usuario (11 dic ~11:10).** Asignado a Claude; PENDIENTE.
-5. Rama principal: cambiar a `main` en Settings (sigue `ia/claude-contrato`).
+5. **Subir documento por voz (11 dic ~12:22).** Espec en
+   `docs/subir-documento-por-voz.md`; reparto propuesto: Claude backend,
+   Muse frontend.
 6. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
-7. Render: cuenta de Humberto (workspace propio, HOBBY); auto-deploy On Commit con GitHub; si en ~10 min no se publica solo,
-   lanzar despliegue manual.
+7. Render: cuenta de Humberto (workspace propio, HOBBY); auto-deploy On Commit
+   con GitHub; si en ~10 min no se publica solo, lanzar despliegue manual.
+   Calentar el servicio antes de grabar el video.
