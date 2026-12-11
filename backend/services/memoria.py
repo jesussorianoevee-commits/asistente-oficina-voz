@@ -5,7 +5,7 @@ from re import search
 from secrets import token_urlsafe
 from threading import Lock
 
-from ..agents.arquitecto import plan
+from ..agents.arquitecto_llm import plan
 from ..agents.constructor import CommandError, changes_between, demo_workbook, execute
 from ..agents.exports import export_file
 from ..agents.narrador import narrate
@@ -110,7 +110,8 @@ class Memory:
             transcript, body["mode"], session.book.active, session.book.sheets, session.clarification
         )
         if question:
-            session.clarification = transcript
+            # Acumula: "Cambia la meta" -> "a ciento diez" -> "Centro" no pierde el hilo.
+            session.clarification = f"{session.clarification} {transcript}" if session.clarification else transcript
             return envelope(
                 request_id, session.revision, session.book.active, status="needs_clarification",
                 question=question, speech=question,
