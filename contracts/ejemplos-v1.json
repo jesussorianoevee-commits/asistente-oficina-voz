@@ -146,5 +146,35 @@
     "to_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":110}}],"question":null},
     "from_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null},
     "to_frontend": {"schema_version":1,"request_id":"cmd-014","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null,"speech":"Cambié la meta de Centro de 100 a 110 en Presupuesto, B2. La desviación es de 10 en Resumen, D2."}
+  },
+  {
+    "name": "blank_set_cell",
+    "note": "v1.2 (decision 14): sesion con {demo:false}, Hoja1 vacia en revision 0; una tabla dictada se arma con varias set_cell atomicas.",
+    "revision_before": 0,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"mode":"command","transcript":"Pon en A1 Producto, en B1 Piezas, en A2 Tornillos y en B2 cuarenta"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"mode":"command","transcript":"Pon en A1 Producto, en B1 Piezas, en A2 Tornillos y en B2 cuarenta","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Hoja1","cell":"A1","value":"Producto"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"B1","value":"Piezas"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"A2","value":"Tornillos"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"B2","value":40}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","status":"ok","revision":1,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A1","before":null,"after":"Producto"},{"sheet":"Hoja1","cell":"B1","before":null,"after":"Piezas"},{"sheet":"Hoja1","cell":"A2","before":null,"after":"Tornillos"},{"sheet":"Hoja1","cell":"B2","before":null,"after":40}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-101","status":"ok","revision":1,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A1","before":null,"after":"Producto"},{"sheet":"Hoja1","cell":"B1","before":null,"after":"Piezas"},{"sheet":"Hoja1","cell":"A2","before":null,"after":"Tornillos"},{"sheet":"Hoja1","cell":"B2","before":null,"after":40}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Escribí 4 celdas en Hoja1: A1 Producto, B1 Piezas, A2 Tornillos y B2 40."}
+  },
+  {
+    "name": "add_chart_ok",
+    "note": "v1.2 (decision 15): grafica de barras; es un cambio (revision +1) con la clave chart; anclada en D2.",
+    "revision_before": 3,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"mode":"command","transcript":"Haz una gráfica de barras de las piezas por producto"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"mode":"command","transcript":"Haz una gráfica de barras de las piezas por producto","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"decision":"execute","operations":[{"op":"add_chart","args":{"sheet":"Hoja1","type":"bar","data":"A1:B4","title":"Piezas por producto","anchor":"D2"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","status":"ok","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[{"sheet":"Hoja1","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B4","title":"Piezas por producto"}}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-102","status":"ok","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[{"sheet":"Hoja1","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B4","title":"Piezas por producto"}}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Agregué una gráfica de barras, Piezas por producto, con los datos de A1 a B4 en Hoja1, D2."}
+  },
+  {
+    "name": "add_chart_rejected",
+    "note": "v1.2 (decision 15b): circular con dos series (A1:C4) se rechaza; libro intacto.",
+    "revision_before": 4,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"mode":"command","transcript":"Haz una gráfica circular de toda la tabla"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"mode":"command","transcript":"Haz una gráfica circular de toda la tabla","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"decision":"execute","operations":[{"op":"add_chart","args":{"sheet":"Hoja1","type":"pie","data":"A1:C4","title":null,"anchor":"D2"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","status":"error","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."}},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-103","status":"error","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."},"speech":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."}
   }
 ]
