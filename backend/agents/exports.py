@@ -12,6 +12,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
+from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 
@@ -29,6 +30,13 @@ def _add_charts(book, charts):
             chart.title = spec["title"]
         chart.add_data(Reference(sheet, min_col=c1 + 1, max_col=c2, min_row=r1, max_row=r2), titles_from_data=True)
         chart.set_categories(Reference(sheet, min_col=c1, max_col=c1, min_row=r1 + 1, max_row=r2))
+        if spec["type"] == "pie":
+            chart.dataLabels = DataLabelList()
+            chart.dataLabels.showCatName = chart.dataLabels.showPercent = True
+            chart.dataLabels.showVal = chart.dataLabels.showSerName = chart.dataLabels.showLegendKey = False
+        else:
+            chart.legend = None if c2 - c1 == 1 else chart.legend  # una sola serie: la leyenda sobra
+        chart.width, chart.height = 16, 9
         sheet.add_chart(chart, spec["anchor"])
 
 
@@ -64,6 +72,8 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
             cell.alignment = Alignment(vertical="center", wrap_text=True)
             if isinstance(value, int) and not isinstance(value, bool):
                 cell.number_format = "#,##0"
+            elif isinstance(value, float):
+                cell.number_format = "#,##0.00"
             widths[cell.column] = max(widths.get(cell.column, 12), len(str(value)) + 3)
 
         for column, width in widths.items():
@@ -75,6 +85,11 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
         calculated = formulas.get(name, {})
         for reference, formula in calculated.items():
             sheet[reference] = formula
+            if name != summary_sheet:  # totales en negritas, con su etiqueta a la izquierda
+                row = sheet[reference].row
+                for cell in sheet[row]:
+                    if cell.value is not None and cell.row > 1:
+                        cell.font = Font(name="Arial", size=10, bold=True)
         if calculated:
             path = f"xl/worksheets/sheet{index}.xml"
             caches[path] = {reference: values.get(reference) for reference in calculated}
