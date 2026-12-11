@@ -50,6 +50,9 @@ Compatible hacia atrás: agrega una operación (`add_chart`), un valor de inicio
 | 15d | Exportación | XLSX: `openpyxl.chart` (`BarChart`, `LineChart`, `PieChart`) con `Reference` al mismo rango, anclada en `anchor`. DOCX: sin gráfica por ahora; una línea de texto "Gráfica de barras: título (A1:B4)". |
 | 16 | **Sumas y fórmulas por voz** | Ya decidido en huecos 1 y 1b (`set_formula`, nombres en inglés). Lo que la persona dice → lo que se guarda: suma → `SUM`, promedio → `AVERAGE`, máximo → `MAX`, mínimo → `MIN`, contar → `COUNT`, si → `IF`, buscarv → `VLOOKUP`. **Pendiente backend:** el Constructor de `main` aún no tiene `set_formula` ni evaluador. |
 
+| 17 | **Hojas nuevas** (v1.2.1) | Op `add_sheet {name}`: 1–31 caracteres, sin `[ ] : * ? / \ '`, sin repetir (sin distinguir mayúsculas), máx. 20 hojas → si no, `INVALID_OPERATION`. Mueve la celda activa a `name!A1`. Es un cambio: `changes[]` lleva `{sheet: name, cell: "A1", before: null, after: null, sheet_change: "added"}` (y `"removed"` cuando `undo` la quita). En la misma solicitud pueden seguir operaciones sobre la hoja nueva. |
+| 18 | Fórmulas entre hojas | `=SUM(Ventas!B2:B3)` o `='Mis datos'!B2`. El nombre de hoja se conserva tal cual y se busca sin distinguir mayúsculas, como Excel. |
+
 No entra en v1.2: formato (negritas, títulos), tablas dinámicas, formato condicional, macros.
 
 ## Casos límite del planificador (Arquitecto)

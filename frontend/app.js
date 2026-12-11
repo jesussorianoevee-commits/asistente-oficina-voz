@@ -85,10 +85,13 @@ function drawChart(spec, cells) {
   const cols = [], rows = [];
   for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
   for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
-  const labels = rows.slice(1).map((r) => String(cells[cols[0] + r] ?? ""));
+  // Sin renglón de encabezados (el primero ya trae números): todos los renglones son datos.
+  const header = !cols.slice(1).some((c) => typeof cells[c + rows[0]] === "number");
+  const dataRows = header ? rows.slice(1) : rows;
+  const labels = dataRows.map((r) => String(cells[cols[0] + r] ?? ""));
   const series = cols.slice(1).map((c) => ({
-    name: String(cells[c + rows[0]] ?? c),
-    values: rows.slice(1).map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+    name: header ? String(cells[c + rows[0]] ?? c) : c,
+    values: dataRows.map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
   }));
   const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -219,8 +222,9 @@ function showResult(response) {
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
-    ...changes.map(({ sheet, cell, before, after, chart }) => chart
-      ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
+    ...changes.map(({ sheet, cell, before, after, chart, sheet_change }) => sheet_change
+      ? `Hoja ${sheet} ${sheet_change === "added" ? "creada" : "quitada"}`
+      : chart ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
       : `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
     ...results.map(({ label, sheet, cell, value }) =>
       `${label}: ${value} (${sheet}, ${cell})`),

@@ -27,7 +27,8 @@ class FormulaError(Exception):
 
 def normalize(formula):
     """Mayúsculas fuera de comillas y nombres en español → inglés (SUMA → SUM)."""
-    parts = re.split(r'("[^"]*")', formula.strip())
+    # Textos entre comillas y nombres de hoja ("Ventas!", 'Mis datos'!) se quedan como están.
+    parts = re.split(r"""("[^"]*"|'[^']+'!|[^\W\d][\w.]*!)""", formula.strip())
     for i in range(0, len(parts), 2):
         plain = "".join(c for c in unicodedata.normalize("NFD", parts[i].upper()) if not unicodedata.combining(c))
         parts[i] = re.sub(r"[A-Z]+(?=\()", lambda m: SPANISH.get(m[0], m[0]), plain)
@@ -151,7 +152,9 @@ class _Parser:
         if kind == "ref":
             sheet, _, cell = text.rpartition("!")
             sheet = sheet.strip("'") or self.sheet
-            if sheet not in self.sheets:
+            if sheet not in self.sheets:  # Excel no distingue mayúsculas en nombres de hoja
+                sheet = next((name for name in self.sheets if name.casefold() == sheet.casefold()), None)
+            if sheet is None:
                 raise FormulaError("hoja")
             values = self.sheets[sheet]
             rows = [[values.get(c) for c in row] for row in cells_in(cell)]
@@ -261,5 +264,8 @@ if __name__ == "__main__":
             raise AssertionError(bad)
         except FormulaError:
             pass
+    assert normalize("=suma(Ventas!b2:b3)") == "=SUM(Ventas!B2:B3)", normalize("=suma(Ventas!b2:b3)")
+    assert normalize("=suma('Mis datos'!b2)") == "=SUM('Mis datos'!B2)"
+    assert evaluate(normalize("=suma(ventas!b2)"), s, "Hoja1") == 120
     assert allowed("=SUM(A1:A3)") and not allowed("=HYPERLINK(A1)") and not allowed("=[x]A!A1")
     print("OK formulas")

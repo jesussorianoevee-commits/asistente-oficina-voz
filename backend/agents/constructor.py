@@ -62,7 +62,7 @@ def add_chart(book, sheet, kind, data, title, anchor):
         start, end = data.split(":")
         data = f"{start.rstrip('0123456789')}{first - 1}:{end}"
         rows = cells_in(data)
-    if not any(type(values.get(cell)) in (int, float) for row in rows[1:] for cell in row[1:]):
+    if not any(type(values.get(cell)) in (int, float) for row in rows for cell in row[1:]):
         raise CommandError("INVALID_OPERATION", "Ese rango no tiene números para graficar.")
     if len(book.charts) >= 10:
         raise CommandError("INVALID_OPERATION", "El libro ya tiene 10 gráficas.")
@@ -140,7 +140,12 @@ def explain(book, branch):
 
 
 def changes_between(before, after):
-    changes = []
+    changes = [
+        {"sheet": sheet, "cell": "A1", "before": None, "after": None,
+         "sheet_change": "added" if sheet in after.sheets else "removed"}
+        for sheet in dict.fromkeys([*before.sheets, *after.sheets])
+        if (sheet in before.sheets) != (sheet in after.sheets)
+    ]
     for sheet in dict.fromkeys([*before.sheets, *after.sheets]):
         old = before.sheets.get(sheet, {})
         new = after.sheets.get(sheet, {})
@@ -193,7 +198,16 @@ def execute(book, history, operations):
                 raise CommandError("INVALID_OPERATION", "No pude calcular esa fórmula. Revisa el rango.")
             candidate.formulas.setdefault(sheet, {})[cell] = formula
             candidate.sheets[sheet][cell] = value
-            results = [{"label": f"Resultado de {cell}", "sheet": sheet, "cell": cell, "value": value}]
+            results = [*results, {"label": f"Resultado de {cell}", "sheet": sheet, "cell": cell, "value": value}]
+        elif op == "add_sheet":
+            name = args["name"].strip() if isinstance(args["name"], str) else ""
+            if not fullmatch(r"[^\[\]:*?/\\']{1,31}", name) or any(n.casefold() == name.casefold() for n in candidate.sheets):
+                raise CommandError("INVALID_OPERATION", "Dime otro nombre para la hoja: hasta 31 letras, sin repetir uno que ya existe.")
+            if len(candidate.sheets) >= 20:
+                raise CommandError("INVALID_OPERATION", "El libro ya tiene 20 hojas.")
+            candidate.sheets[name] = {}
+            select_cell(candidate, name, "A1")
+            narration.append(f"Creé la hoja {name}.")
         elif op == "add_chart":
             add_chart(candidate, args["sheet"], args["type"], args["data"], args.get("title"), args["anchor"])
             chart = candidate.charts[-1]

@@ -20,7 +20,7 @@ from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 XML_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
-def _add_charts(book, charts):
+def _add_charts(book, charts, workbook):
     for spec in charts:
         sheet = book[spec["sheet"]]
         (c1, r1), (c2, r2) = (coordinate_from_string(ref) for ref in spec["data"].split(":"))
@@ -28,14 +28,20 @@ def _add_charts(book, charts):
         chart = {"bar": BarChart, "line": LineChart, "pie": PieChart}[spec["type"]]()
         if spec["title"]:
             chart.title = spec["title"]
-        chart.add_data(Reference(sheet, min_col=c1 + 1, max_col=c2, min_row=r1, max_row=r2), titles_from_data=True)
-        chart.set_categories(Reference(sheet, min_col=c1, max_col=c1, min_row=r1 + 1, max_row=r2))
+        # Sin renglón de encabezados (primer renglón ya trae números): todo el rango son datos.
+        values = workbook[spec["sheet"]]  # valores calculados: en la hoja ya hay fórmulas
+        header = not any(type(values.get(f"{get_column_letter(c)}{r1}")) in (int, float) for c in range(c1 + 1, c2 + 1))
+        first = r1 + 1 if header else r1
+        chart.add_data(Reference(sheet, min_col=c1 + 1, max_col=c2, min_row=r1 if header else first, max_row=r2),
+                       titles_from_data=header)
+        chart.set_categories(Reference(sheet, min_col=c1, max_col=c1, min_row=first, max_row=r2))
         if spec["type"] == "pie":
             chart.dataLabels = DataLabelList()
             chart.dataLabels.showCatName = chart.dataLabels.showPercent = True
             chart.dataLabels.showVal = chart.dataLabels.showSerName = chart.dataLabels.showLegendKey = False
         else:
             chart.legend = None if c2 - c1 == 1 else chart.legend  # una sola serie: la leyenda sobra
+            chart.y_axis.scaling.min = 0  # sin esto 210 contra 190 se ve como 10 a 1
         chart.width, chart.height = 16, 9
         sheet.add_chart(chart, spec["anchor"])
 
@@ -60,14 +66,16 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
         bold_header = Font(name="Arial", bold=True, color="FFFFFF", size=10)
         header_fill = PatternFill("solid", fgColor="245449")
         widths = {}
+        # El renglón 1 es encabezado solo si no trae números (una tabla dictada sin títulos empieza con datos).
+        header = not any(type(v) in (int, float) for ref, v in values.items() if coordinate_from_string(ref)[1] == 1)
         for reference, value in values.items():
             cell = sheet[reference]
             cell.value = value
             if isinstance(value, str):
                 cell.data_type = "s"
 
-            cell.font = bold_header if cell.row == 1 else Font(name="Arial", size=10)
-            if cell.row == 1:
+            cell.font = bold_header if cell.row == 1 and header else Font(name="Arial", size=10)
+            if cell.row == 1 and header:
                 cell.fill = header_fill
             cell.alignment = Alignment(vertical="center", wrap_text=True)
             if isinstance(value, int) and not isinstance(value, bool):
@@ -88,13 +96,13 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
             if name != summary_sheet:  # totales en negritas, con su etiqueta a la izquierda
                 row = sheet[reference].row
                 for cell in sheet[row]:
-                    if cell.value is not None and cell.row > 1:
+                    if cell.value is not None and (cell.row > 1 or not header):
                         cell.font = Font(name="Arial", size=10, bold=True)
         if calculated:
             path = f"xl/worksheets/sheet{index}.xml"
             caches[path] = {reference: values.get(reference) for reference in calculated}
 
-    _add_charts(book, charts)
+    _add_charts(book, charts, workbook)
     if summary_sheet in book.sheetnames:
         book.active = book[summary_sheet]
     if not caches:

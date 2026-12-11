@@ -6,7 +6,7 @@ def _say(value):
 
 def narrate(changes, results, artifacts, notes, active):
     messages = list(notes)
-    cells = [change for change in changes if "chart" not in change]
+    cells = [change for change in changes if "chart" not in change and "sheet_change" not in change]
     if len(cells) > 1:
         if notes:  # resumen o deshacer: la nota ya dice qué pasó
             cells = []
