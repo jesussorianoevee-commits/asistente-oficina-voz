@@ -5,7 +5,7 @@ from re import search
 from secrets import token_urlsafe
 from threading import Lock
 
-from ..agents.arquitecto_llm import plan
+from ..agents.arquitecto_llm import PlannerUnavailable, plan
 from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
 from ..agents.exports import export_file
 from ..agents.narrador import narrate
@@ -90,7 +90,8 @@ class Memory:
             return {"revision": session.revision, "active": book.active,
                     "sheets": {name: dict(cells) for name, cells in book.sheets.items()},
                     "formulas": {name: dict(f) for name, f in book.formulas.items()},
-                    "charts": [dict(c) for c in book.charts]}
+                    "charts": [dict(c) for c in book.charts],
+                    "formats": [dict(f) for f in book.formats]}
 
     def command(self, body, cookie):
         request_id = body.get("request_id") if isinstance(body, dict) else None
@@ -118,10 +119,17 @@ class Memory:
         request_id, transcript = body["request_id"], body["transcript"]
         if body["expected_revision"] != session.revision:
             return error_response(request_id, "REVISION_CONFLICT", "El libro cambió. Revisa la versión actual.", session)
-        operations, question = plan(
-            transcript, body["mode"], session.book.active, session.book.sheets, session.clarification,
-            formulas=session.book.formulas,
-        )
+        try:
+            operations, question = plan(
+                transcript, body["mode"], session.book.active, session.book.sheets, session.clarification,
+                formulas=session.book.formulas,
+            )
+        except PlannerUnavailable as error:  # no cambia el libro ni guarda aclaración pendiente
+            if error.busy:
+                return error_response(request_id, "LIMIT_REACHED",
+                                      "Estoy saturado un momento. Repíteme la instrucción en unos segundos.", session)
+            return error_response(request_id, "INVALID_OPERATION",
+                                  "No te entendí bien. ¿Me lo dices de otra forma?", session)
         if question:
             # Acumula: "Cambia la meta" -> "a ciento diez" -> "Centro" no pierde el hilo.
             session.clarification = f"{session.clarification} {transcript}" if session.clarification else transcript
@@ -158,7 +166,7 @@ class Memory:
             file_id = token_urlsafe(24)
             filename = f"{'ventas' if book.report else 'libro'}-revision-{revision}.{fmt}"
             data = export_file(
-                fmt, book.sheets, revision, formulas=book.formulas, charts=book.charts,
+                fmt, book.sheets, revision, formulas=book.formulas, charts=book.charts, formats=book.formats,
                 summary_sheet=book.report[2] if book.report else None,
             )
             files[file_id] = (filename, data)

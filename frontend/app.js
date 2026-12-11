@@ -37,6 +37,17 @@ function drawBook() {
   }));
   const cells = book.sheets[shownSheet] || {};
   const formulas = book.formulas[shownSheet] || {};
+  const styles = {};
+  for (const { sheet, range, format } of book.formats || []) {
+    if (sheet !== shownSheet) continue;
+    const [start, end = start] = range.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+    for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) {
+      for (let r = Number(start[2]); r <= Number(end[2]); r++) {
+        const ref = columnName(c) + r;
+        styles[ref] = { ...styles[ref], [format === "bold" ? "bold" : "number"]: format };
+      }
+    }
+  }
   let cols = 4, rows = 5;
   for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
     const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
@@ -54,6 +65,8 @@ function drawBook() {
   const body = [head];
   for (let r = 1; r <= rows; r++) {
     const tr = document.createElement("tr");
+    // Igual que en el Excel exportado: solo la fila de totales va en negritas.
+    const totalRow = r > 1 && Object.entries(cells).some(([ref, v]) => ref.replace(/^[A-Z]+/, "") == r && /^total/i.test(String(v).trim()));
     const th = document.createElement("th");
     th.scope = "row";
     th.textContent = r;
@@ -62,8 +75,9 @@ function drawBook() {
       const ref = columnName(c) + r;
       const td = document.createElement("td");
       const value = cells[ref];
-      td.textContent = value ?? "";
+      td.textContent = showValue(value, styles[ref]?.number);
       if (typeof value === "number") td.className = "num";
+      if (styles[ref]?.bold || (totalRow && value != null)) td.classList.add("bold");
       if (formulas[ref]) td.title = formulas[ref];
       if (changed.has(`${shownSheet}!${ref}`)) td.classList.add("changed");
       if (book.active.sheet === shownSheet && book.active.cell === ref) td.classList.add("active");
@@ -133,6 +147,15 @@ function drawChart(spec, cells) {
   figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
   figure.append(svg);
   return figure;
+}
+
+const NUMBER = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+function showValue(value, format) {
+  if (typeof value !== "number") return value ?? "";
+  if (format === "currency") return value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+  if (format === "percent") return value.toLocaleString("es-MX", { style: "percent", maximumFractionDigits: 1 });
+  if (format === "number") return value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return NUMBER.format(value);
 }
 
 async function refreshBook(changes = []) {
@@ -222,7 +245,9 @@ function showResult(response) {
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
-    ...changes.map(({ sheet, cell, before, after, chart, sheet_change }) => sheet_change
+    ...changes.map(({ sheet, cell, before, after, chart, sheet_change, format }) => format
+      ? `${sheet}, ${format.range}: formato ${{ currency: "moneda", percent: "porcentaje", number: "número", bold: "negritas" }[format.format]}`
+      : sheet_change
       ? `Hoja ${sheet} ${sheet_change === "added" ? "creada" : "quitada"}`
       : chart ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
       : `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),

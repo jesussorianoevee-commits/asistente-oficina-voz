@@ -1,6 +1,7 @@
 """Create editable Office files from a single calculated workbook revision."""
 
 import math
+import re
 from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -53,7 +54,21 @@ def _column_index(letters):
     return n
 
 
-def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
+NUMBER_FORMATS = {"currency": '"$"#,##0.00', "percent": "0.0%", "number": "#,##0.00"}
+_XLFN = re.compile(r"(?<![A-Z.])(IFS|MAXIFS|MINIFS|XLOOKUP|CONCAT)\(")
+
+
+def _apply_formats(book, formats):
+    for entry in formats:
+        for row in book[entry["sheet"]][entry["range"]] if ":" in entry["range"] else [[book[entry["sheet"]][entry["range"]]]]:
+            for cell in row:
+                if entry["format"] == "bold":
+                    cell.font = Font(name=cell.font.name, size=cell.font.sz, bold=True, color=cell.font.color)
+                else:
+                    cell.number_format = NUMBER_FORMATS[entry["format"]]
+
+
+def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=(), formats=()):
     book = Workbook()
     book.remove(book.active)
     book.properties.title = "Ventas frente a presupuesto" if summary_sheet else "Libro por voz"
@@ -92,16 +107,18 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
 
         calculated = formulas.get(name, {})
         for reference, formula in calculated.items():
-            sheet[reference] = formula
-            if name != summary_sheet:  # totales en negritas, con su etiqueta a la izquierda
-                row = sheet[reference].row
-                for cell in sheet[row]:
+            sheet[reference] = _XLFN.sub(r"_xlfn.\1(", formula)  # funciones nuevas: Excel las pide con prefijo
+            row = sheet[sheet[reference].row]
+            # Solo la fila de totales va en negritas: una columna de IVA por renglón no.
+            if name != summary_sheet and any(str(cell.value).strip().lower().startswith("total") for cell in row):
+                for cell in row:
                     if cell.value is not None and (cell.row > 1 or not header):
                         cell.font = Font(name="Arial", size=10, bold=True)
         if calculated:
             path = f"xl/worksheets/sheet{index}.xml"
             caches[path] = {reference: values.get(reference) for reference in calculated}
 
+    _apply_formats(book, formats)
     _add_charts(book, charts, workbook)
     if summary_sheet in book.sheetnames:
         book.active = book[summary_sheet]
@@ -240,11 +257,11 @@ def _save_word(workbook, revision, output, summary_sheet, charts=()):
     report.save(output)
 
 
-def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=()):
+def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=(), formats=()):
     """Serialize calculated values, with optional trusted Excel formulas and charts."""
     output = BytesIO()
     if format == "xlsx":
-        _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts)
+        _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts, formats)
     elif format == "docx":
         _save_word(workbook, revision, output, summary_sheet, charts)
     else:

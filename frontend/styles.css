@@ -63,3 +63,4 @@ main:has(#book:not([hidden])) { max-width: 64rem; }
 #session button + button { margin-left: .5rem; }
 #charts figure { margin: 1rem 0 0; max-width: 32rem; }
 #charts text { font: 12px system-ui, sans-serif; fill: #18332f; }
+#grid td.bold { font-weight: 700; }
