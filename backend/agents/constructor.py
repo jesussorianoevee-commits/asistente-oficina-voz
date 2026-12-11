@@ -21,6 +21,7 @@ class Workbook:
     report: tuple | None = None
     formulas: dict = field(default_factory=dict)
     charts: list = field(default_factory=list)
+    formats: list = field(default_factory=list)  # [{sheet, range, format}] en orden; el último gana
 
 
 def demo_workbook():
@@ -68,6 +69,60 @@ def add_chart(book, sheet, kind, data, title, anchor):
         raise CommandError("INVALID_OPERATION", "El libro ya tiene 10 gráficas.")
     book.charts.append({"sheet": sheet, "type": kind, "data": data,
                         "title": title if isinstance(title, str) and title.strip() else None, "anchor": anchor})
+
+
+FORMAT_NAMES = {"currency": "moneda", "percent": "porcentaje", "number": "número con dos decimales", "bold": "negritas"}
+_RANGE = r"[A-Z]{1,2}[1-9]\d{0,2}(?::[A-Z]{1,2}[1-9]\d{0,2})?"
+
+
+def _range_rows(book, sheet, cells):
+    if sheet not in book.sheets:
+        raise CommandError("UNKNOWN_SHEET", "No encontré esa hoja.")
+    try:
+        rows = cells_in(cells) if isinstance(cells, str) and fullmatch(_RANGE, cells) else None
+    except FormulaError:
+        rows = None
+    if not rows:
+        raise CommandError("INVALID_CELL", "Dime un rango como B2 a B6.")
+    return rows
+
+
+def format_cells(book, sheet, cells, kind):
+    """Decisión 20: moneda, porcentaje, número o negritas sobre un rango."""
+    rows = _range_rows(book, sheet, cells)
+    if kind not in FORMAT_NAMES:
+        raise CommandError("INVALID_OPERATION", "Puedo dar formato de moneda, porcentaje, número o negritas.")
+    entry = {"sheet": sheet, "range": cells, "format": kind}
+    if entry not in book.formats:
+        book.formats.append(entry)
+    select_cell(book, sheet, rows[0][0])
+
+
+def sort_range(book, sheet, cells, column, order):
+    """Decisión 21: ordena las filas del rango por una columna. Si el rango empieza en la fila 1, esa fila es el encabezado."""
+    rows = _range_rows(book, sheet, cells)
+    letters = [cell.rstrip("0123456789") for cell in rows[0]]
+    if not isinstance(column, str) or column.upper() not in letters or order not in ("asc", "desc"):
+        raise CommandError("INVALID_OPERATION", "Dime la columna del rango para ordenar, de menor a mayor o de mayor a menor.")
+    values, formulas = book.sheets[sheet], book.formulas.get(sheet, {})
+    if any(cell in formulas for row in rows for cell in row):
+        raise CommandError("INVALID_OPERATION", "No puedo ordenar filas que tienen fórmulas. Deja fuera la fila del total.")
+    body = rows[1:] if rows[0][0].endswith("1") and rows[0][0][:-1].isalpha() and len(rows) > 1 else rows
+    index = letters.index(column.upper())
+    data = [[values.get(cell) for cell in row] for row in body]
+
+    def key(row):
+        v = row[index]
+        return (0, v, "") if type(v) in (int, float) else (1, 0, str(v).casefold()) if v not in (None, "") else (2, 0, "")
+    blanks = [row for row in data if row[index] in (None, "")]
+    ordered = sorted((row for row in data if row[index] not in (None, "")), key=key, reverse=order == "desc") + blanks
+    for row_cells, row_values in zip(body, ordered):
+        for cell, value in zip(row_cells, row_values):
+            if value is None:
+                values.pop(cell, None)
+            else:
+                values[cell] = value
+    select_cell(book, sheet, body[0][index])
 
 
 def select_cell(book, sheet, cell):
@@ -157,6 +212,9 @@ def changes_between(before, after):
             if (previous != current or type(previous) is not type(current)
                     or (cell in old_formulas) != (cell in new_formulas)):
                 changes.append({"sheet": sheet, "cell": cell, "before": previous, "after": current})
+    for entry in [f for f in after.formats if f not in before.formats] + [f for f in before.formats if f not in after.formats]:
+        changes.append({"sheet": entry["sheet"], "cell": entry["range"].split(":")[0], "before": None, "after": None,
+                        "format": {"range": entry["range"], "format": entry["format"]}})
     for chart in [c for c in after.charts if c not in before.charts] + [c for c in before.charts if c not in after.charts]:
         changes.append({"sheet": chart["sheet"], "cell": chart["anchor"], "before": None, "after": None,
                         "chart": {key: chart[key] for key in ("type", "data", "title")}})
@@ -166,6 +224,7 @@ def changes_between(before, after):
 def execute(book, history, operations):
     candidate = deepcopy(book)
     results, exports, narration = [], [], []
+    formatted = {}
     undo = False
     for operation in operations:
         op, args = operation["op"], operation["args"]
@@ -199,6 +258,13 @@ def execute(book, history, operations):
             candidate.formulas.setdefault(sheet, {})[cell] = formula
             candidate.sheets[sheet][cell] = value
             results = [*results, {"label": f"Resultado de {cell}", "sheet": sheet, "cell": cell, "value": value}]
+        elif op == "format_cells":
+            format_cells(candidate, args["sheet"], args["range"], args["format"])
+            formatted.setdefault((args["format"], args["sheet"]), []).append(args["range"])
+        elif op == "sort_range":
+            sort_range(candidate, args["sheet"], args["range"], args["column"], args["order"])
+            narration.append(f"Ordené {args['sheet']}, {args['range']} por la columna {args['column'].upper()}, "
+                             + ("de menor a mayor." if args["order"] == "asc" else "de mayor a menor."))
         elif op == "add_sheet":
             name = args["name"].strip() if isinstance(args["name"], str) else ""
             if not fullmatch(r"[^\[\]:*?/\\']{1,31}", name) or any(n.casefold() == name.casefold() for n in candidate.sheets):
@@ -244,6 +310,8 @@ def execute(book, history, operations):
             exports.append(args["format"])
         else:
             raise CommandError("INVALID_OPERATION", "Esa operación no está disponible.")
+    for (kind, sheet), ranges in formatted.items():  # una frase por formato, no una por rango
+        narration.append(f"Di formato de {FORMAT_NAMES[kind]} a {sheet}, {', '.join(ranges)}.")
     if not undo:
         recalc(candidate)
         # Totales que cambiaron por un dato nuevo: la voz los dice ("Resultado de B5: 200").

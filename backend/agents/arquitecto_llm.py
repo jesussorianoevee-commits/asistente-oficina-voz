@@ -13,6 +13,7 @@ Llave en la variable de entorno GROQ_API_KEY, nunca en el repo.
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -32,6 +33,8 @@ OPS = {
     "explain_result": ("branch",),
     "undo": (),
     "add_sheet": ("name",),
+    "format_cells": ("sheet", "range", "format"),
+    "sort_range": ("sheet", "range", "column", "order"),
     "export": ("format",),
 }
 REPORT = {"actual_sheet": "Ventas", "budget_sheet": "Presupuesto", "summary_sheet": "Resumen"}
@@ -46,10 +49,18 @@ Operaciones (campo op):
   en orden, por ejemplo encabezados en la fila 1 y datos abajo. Si no dicen dónde, empieza en A1 de la hoja activa
   o en la primera fila libre debajo de lo que ya hay. Toda tabla nueva lleva encabezados en su primera fila
   (por ejemplo Concepto y Total), aunque la persona no los diga.
-- set_formula {sheet, cell, formula}: fórmula de Excel con nombres EN INGLÉS: SUM, AVERAGE, MAX, MIN, COUNT, IF, VLOOKUP
-  ("suma" = SUM, "promedio" = AVERAGE, "máximo" = MAX, "mínimo" = MIN, "contar" = COUNT, "si" = IF, "buscarv" = VLOOKUP).
-  Empieza con "=" y usa comas, por ejemplo "=SUM(B2:B5)". Ninguna otra función. Si no dicen dónde poner el resultado,
-  usa la celda justo debajo del rango (o a la derecha si el rango es una fila).
+- set_formula {sheet, cell, formula}: fórmula de Excel con nombres EN INGLÉS y comas, empieza con "=".
+  Funciones permitidas (lo que dice la persona = lo que escribes): suma = SUM, promedio = AVERAGE, contar = COUNT, contara = COUNTA, contar blanco = COUNTBLANK, mediana = MEDIAN, k esimo mayor = LARGE, k esimo menor = SMALL, si = IF, si conjunto = IFS, si error = IFERROR, y = AND, o = OR, no = NOT, sumar si = SUMIF, sumar si conjunto = SUMIFS, contar si = COUNTIF, contar si conjunto = COUNTIFS, promedio si = AVERAGEIF, promedio si conjunto = AVERAGEIFS, max si conjunto = MAXIFS, min si conjunto = MINIFS, buscarv = VLOOKUP, buscarh = HLOOKUP, buscarx = XLOOKUP, indice = INDEX, coincidir = MATCH, redondear = ROUND, redondear mas = ROUNDUP, redondear menos = ROUNDDOWN, pago = PMT, concatenar = CONCATENATE, izquierda = LEFT, derecha = RIGHT, extrae = MID, largo = LEN, espacios = TRIM, mayusc = UPPER, minusc = LOWER, nompropio = PROPER,
+  max, min, abs, concat. Ninguna otra. Ejemplos: "=SUM(B2:B5)", "=SUMIF(A2:A9,\"Norte\",C2:C9)",
+  "=COUNTIF(C2:C9,\">1000\")", "=IFERROR(B2/C2,0)", "=ROUND(B2*16%,2)", "=XLOOKUP(\"Centro\",A2:A9,B2:B9)",
+  "=PMT(1%,12,-10000)". Para "busca el dato de X" usa XLOOKUP (o INDEX con MATCH) con el nombre, nunca la celda
+  directa, para que siga bien si la tabla se ordena. Porcentajes: "el 16 por ciento de B2" = "=B2*16%". Si no dicen dónde poner el resultado,
+  usa la celda justo debajo del rango (o a la derecha si el rango es una fila); una columna calculada por fila
+  ("el IVA de cada producto") son varias set_formula, una por fila.
+- format_cells {sheet, range, format}: formato. format: "currency" (moneda, pesos), "percent" (porcentaje),
+  "number" (dos decimales) o "bold" (negritas, títulos). range: "B2:B6" o una celda.
+- sort_range {sheet, range, column, order}: ordena filas. range: la tabla sin la fila de total (con fórmulas no se
+  puede), por ejemplo "A1:C6"; column: letra de la columna para ordenar; order: "asc" (menor a mayor, A a Z) o "desc".
 - add_chart {sheet, type, data, title, anchor}: gráfica. type: "bar" (barras/columnas), "line" (líneas), "pie" (circular/pastel).
   data: rango con la columna de categorías a la izquierda y la fila de encabezados arriba, por ejemplo "A1:B4".
   pie solo con una columna de números (rango de 2 columnas). anchor: en la fila 2, dejando una columna vacía a la derecha de la tabla (tabla en A:B → anchor "D2"). title: texto o null.
@@ -74,7 +85,8 @@ Reglas:
 - Usa solo hojas que existen en el libro. Si la persona nombra una sucursal, columna o dato que no existe,
   o falta algo indispensable, pregunta y menciona las opciones que sí existen.
 - Nunca adivines: ante la duda, decision="clarify" con una pregunta corta, en español, que se pueda contestar en voz.
-- Si hay una solicitud pendiente de aclaración, la frase nueva normalmente la completa: combínalas.
+- Si hay una solicitud pendiente de aclaración y la frase nueva la completa (un nombre, un número, una celda),
+  combínalas. Si la frase nueva es una instrucción completa por sí sola, olvida la pendiente y haz la nueva.
 - En "formulas" vienen las celdas que ya tienen fórmula (totales, promedios): no son datos, no las incluyas en los
   rangos de nuevas fórmulas ni de gráficas.
 - Varias acciones en una frase ("escribe la tabla y súmala") van en orden en operations.
@@ -101,11 +113,14 @@ SCHEMA = {
                     "title": _NULLABLE_STR,
                     "anchor": _NULLABLE_STR,
                     "name": _NULLABLE_STR,
+                    "range": _NULLABLE_STR,
+                    "column": _NULLABLE_STR,
+                    "order": _NULLABLE_STR,
                     "branch": _NULLABLE_STR,
                     "format": _NULLABLE_STR,
                 },
-                "required": ["op", "sheet", "cell", "value", "formula", "type", "data", "title", "anchor", "name", "branch",
-                             "format"],
+                "required": ["op", "sheet", "cell", "value", "formula", "type", "data", "title", "anchor", "name", "range",
+                             "column", "order", "branch", "format"],
                 "additionalProperties": False,
             },
         },
@@ -125,7 +140,8 @@ def _ask_groq(model, user_content):
         ],
         # Salida estricta: el modelo solo puede devolver JSON con esta forma exacta.
         "response_format": {"type": "json_schema", "json_schema": {"name": "plan", "strict": True, "schema": SCHEMA}},
-        "max_completion_tokens": 4000,
+        "max_completion_tokens": 2500,
+        "reasoning_effort": "low",  # gpt-oss: menos tokens de razonamiento; el plan gratis da 8,000 tokens por minuto
     }).encode("utf-8")
     request = urllib.request.Request(
         ENDPOINT,
@@ -154,6 +170,8 @@ def _to_contract(data, workbook):
     operations, created = [], set()
     for item in data["operations"]:
         op = item["op"]
+        if op == "set_cell" and item.get("value") is None and item.get("formula"):
+            op = "set_formula"  # el modelo a veces pone la fórmula con la operación equivocada
         if op == "build_report":
             if not {"Ventas", "Presupuesto"} <= set(workbook):
                 raise ValueError("build_report sin hojas de ventas")
@@ -173,7 +191,7 @@ def _to_contract(data, workbook):
         value = args.get("value")
         if op == "set_cell" and isinstance(value, str) and value[:1].islower():
             args["value"] = value[0].upper() + value[1:]  # "tornillos" → "Tornillos" (el modelo no siempre lo hace)
-        for key in ("cell", "anchor", "data"):
+        for key in ("cell", "anchor", "data", "range", "column"):
             if key in args:
                 args[key] = str(args[key]).upper().replace(" ", "")
         operations.append({"op": op, "args": args})
@@ -182,6 +200,52 @@ def _to_contract(data, workbook):
     if any(o["op"] == "undo" for o in operations) and len(operations) > 1:
         raise ValueError("undo debe ir solo")
     return operations, None
+
+
+HEADERS_HINT = ("\n\nCorrección: en tu respuesta anterior la tabla nueva empezaba con datos en la fila 1. La fila 1 debe "
+                "llevar títulos de columna (por ejemplo Concepto y Total) y los datos y fórmulas van desde la fila 2.")
+
+
+class PlannerUnavailable(Exception):
+    """El modelo no respondió algo usable. busy=True: Groq marcó límite aun después de esperar."""
+
+    def __init__(self, busy):
+        super().__init__("busy" if busy else "not understood")
+        self.busy = busy
+
+
+def _ask(user_content):
+    """Modelo grande; con límite (429) espera lo que pide Groq y reintenta; al final el chico. Máx. ~20 s de espera."""
+    waited = 0.0
+    # El grande es mucho más confiable: se espera por él antes de usar el chico como último recurso.
+    for model in (MODEL, MODEL, FALLBACK_MODEL):
+        try:
+            return _ask_groq(model, user_content)
+        except urllib.error.HTTPError as error:
+            # 429: límite. 400: el modelo no logró ajustarse al esquema (pasa con el chico); se reintenta igual.
+            if error.code not in (400, 429):
+                raise
+            hint = error.headers.get("retry-after") if error.headers else None
+            log.warning("Groq respondió %s con %s", error.code, model)
+        if waited < 20:
+            pause = min(float(hint) if hint and hint.replace(".", "", 1).isdigit() else 5, 20 - waited, 10)
+            time.sleep(max(pause, 1))
+            waited += max(pause, 1)
+    raise PlannerUnavailable(busy=True)
+
+
+def _missing_headers(operations, workbook):
+    """¿Arma una tabla en una hoja vacía (o recién creada) sin ningún texto en la fila 1?"""
+    empty = {name for name, cells in workbook.items() if not cells}
+    empty |= {o["args"].get("name") for o in operations if o["op"] == "add_sheet"}
+    row1 = {}
+    for o in operations:
+        args = o["args"]
+        if o["op"] in ("set_cell", "set_formula") and args["sheet"] in empty \
+                and args["cell"][len(args["cell"].rstrip("0123456789")):] == "1":
+            row1.setdefault(args["sheet"], []).append(o["op"] == "set_cell" and isinstance(args["value"], str))
+    # "Total ventas | 51900" ya trae su etiqueta; faltan títulos solo si la fila 1 no tiene texto.
+    return any(not any(texts) for texts in row1.values())
 
 
 def plan(transcript, mode, active, workbook, clarification=None, formulas=None):
@@ -196,15 +260,21 @@ def plan(transcript, mode, active, workbook, clarification=None, formulas=None):
     }
     user_content = f"Libro actual:\n{json.dumps(state, ensure_ascii=False)}\n\nLa persona dijo: {transcript}"
     try:
-        try:
-            text = _ask_groq(MODEL, user_content)
-        except urllib.error.HTTPError as error:
-            if error.code == 429 and MODEL != FALLBACK_MODEL:
-                log.warning("Groq marcó límite con %s, reintento con %s", MODEL, FALLBACK_MODEL)
-                text = _ask_groq(FALLBACK_MODEL, user_content)
-            else:
-                raise
-        return _to_contract(json.loads(text), workbook)
-    except Exception as error:  # ponytail: cualquier falla del modelo cae a las reglas; la demo no se cae
-        log.warning("Arquitecto LLM no disponible, uso reglas: %s", error)
-        return arquitecto.plan(transcript, mode, active, workbook, clarification)
+        operations, question = _to_contract(json.loads(_ask(user_content)), workbook)
+        if _missing_headers(operations, workbook):
+            # Una tabla nueva sin títulos: se pide una vez más, diciendo qué faltó.
+            log.warning("Tabla sin encabezados, se pide de nuevo")
+            try:
+                operations, question = _to_contract(json.loads(_ask(user_content + HEADERS_HINT)), workbook)
+            except Exception as error:
+                # Si el segundo intento falla, vale más la tabla sin títulos que no hacer nada.
+                log.warning("Reintento de encabezados falló: %s", error)
+        return operations, question
+    except PlannerUnavailable:
+        raise
+    except Exception as error:
+        # El libro de ventas tiene respaldo por reglas; en otro libro las reglas no entienden nada útil.
+        log.warning("Arquitecto LLM falló: %s", error)
+        if {"Ventas", "Presupuesto"} <= set(workbook):
+            return arquitecto.plan(transcript, mode, active, workbook, clarification)
+        raise PlannerUnavailable(busy=False) from error

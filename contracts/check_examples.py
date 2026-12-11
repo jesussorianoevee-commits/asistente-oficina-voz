@@ -18,6 +18,8 @@ OPS = {  # op -> argumentos obligatorios (opcionales extra: set_cell.literal)
     "export": {"format"},
     "add_chart": {"sheet", "type", "data", "title", "anchor"},  # v1.2, decision 15
     "add_sheet": {"name"},  # v1.2.1, decision 17
+    "format_cells": {"sheet", "range", "format"},  # v1.3, decision 20
+    "sort_range": {"sheet", "range", "column", "order"},  # v1.3, decision 21
 }
 CHART_TYPES = {"bar", "line", "pie"}
 RANGE = re.compile(r"([A-Z]{1,2})([1-9][0-9]{0,2}):([A-Z]{1,2})([1-9][0-9]{0,2})")
@@ -26,7 +28,7 @@ STATUS = {"ok", "needs_clarification", "error"}
 ERROR_CODES = {"REVISION_CONFLICT", "INVALID_OPERATION", "UNKNOWN_SHEET", "INVALID_CELL",
                "NOTHING_TO_UNDO", "SESSION_NOT_FOUND", "FORBIDDEN", "BAD_REQUEST"}
 # Lista blanca de funciones, en INGLES: el .xlsx guarda SUM, no SUMA. (Propuesta v1.1, hueco 1)
-FUNCS = {"SUM", "AVERAGE", "IF", "VLOOKUP", "MAX", "MIN", "COUNT"}
+FUNCS = {"IFERROR", "LEN", "IF", "ROUNDDOWN", "MEDIAN", "SUMIFS", "SMALL", "MID", "NOT", "UPPER", "COUNTA", "TRIM", "LOWER", "COUNT", "CONCAT", "AVERAGEIF", "COUNTBLANK", "AND", "MATCH", "SUM", "INDEX", "MAX", "MIN", "LARGE", "RIGHT", "PMT", "MINIFS", "VLOOKUP", "IFS", "MAXIFS", "LEFT", "PROPER", "SUMIF", "COUNTIF", "COUNTIFS", "CONCATENATE", "HLOOKUP", "OR", "ABS", "AVERAGEIFS", "AVERAGE", "ROUNDUP", "XLOOKUP", "ROUND"}  # decision 19: misma lista que backend/agents/formulas.py
 RESULT_KEYS = ("status", "revision", "active", "changes", "results", "artifacts", "question", "error")
 ARTIFACT_KEYS = {"file_id", "filename", "format", "revision", "download_url"}
 
@@ -88,6 +90,10 @@ def check(s):
             ok = chart_ok(o["args"])
             rejected = s["from_constructor"]["status"] == "error"
             assert ok != rejected, f"{n}: chart_ok={ok} no coincide con el resultado"
+        if o["op"] == "format_cells":
+            assert o["args"]["format"] in ("currency", "percent", "number", "bold"), n
+        if o["op"] == "sort_range":
+            assert o["args"]["order"] in ("asc", "desc"), n
         if o["op"] == "export":
             assert o["args"]["format"] in ("xlsx", "docx"), n
 
@@ -106,7 +112,7 @@ def check(s):
     # La revision sube 1 solo si hubo cambios; nunca baja.
     assert cn["revision"] == before + (1 if cn["changes"] else 0), f"{n}: revision"
     for c in cn["changes"]:
-        assert {"sheet", "cell", "before", "after"} <= set(c) <= {"sheet", "cell", "before", "after", "chart", "sheet_change"}, f"{n}: change"
+        assert {"sheet", "cell", "before", "after"} <= set(c) <= {"sheet", "cell", "before", "after", "chart", "sheet_change", "format"}, f"{n}: change"
         assert c.get("sheet_change") in (None, "added", "removed"), f"{n}: sheet_change"
         if "chart" in c:
             assert set(c["chart"]) == {"type", "data", "title"} and c["before"] is None and c["after"] is None, f"{n}: change de grafica"

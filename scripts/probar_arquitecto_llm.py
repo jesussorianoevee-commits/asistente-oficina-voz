@@ -51,6 +51,24 @@ print("3b) Limite 429 -> reintenta con el modelo chico")
 REPLY = lambda kw: urllib.error.HTTPError(A.ENDPOINT, 429, "limit", {}, None) if kw["model"] == A.MODEL else {"decision":"execute","question":None,"operations":[op("set_cell",sheet="Presupuesto",cell="B3",value=85)]}
 j = say("Pon la meta de Norte en ochenta y cinco"); assert j["changes"][0]["after"] == 85 and calls[-1]["model"] == "openai/gpt-oss-20b"
 
+print("3c) Groq saturado en los dos modelos -> LIMIT_REACHED, sin aclaracion pendiente")
+A.time.sleep = lambda seconds: None
+REPLY = lambda kw: urllib.error.HTTPError(A.ENDPOINT, 429, "limit", {}, None)
+j = say("Pon la meta de Norte en noventa"); assert j["status"] == "error" and j["error"]["code"] == "LIMIT_REACHED"
+
+print("3d) Hoja en blanco: salida invalida -> 'no te entendi', sin reglas de ventas")
+sid = c.post("/api/sessions", json={"demo": False}).get_json()["session_id"]; rev = 0
+REPLY = lambda kw: {"decision":"execute","question":None,"operations":[op("set_cell",sheet="Hoja1",cell="A1")]}
+j = say("Escribe algo"); assert j["error"]["code"] == "INVALID_OPERATION" and "entend" in j["speech"]
+
+print("3e) Tabla sin titulos -> se pide otra vez y se usa la version con titulos")
+n = len(calls)
+REPLY = lambda kw: ({"decision":"execute","question":None,"operations":[op("set_cell",sheet="Hoja1",cell="A1",value=8000),op("set_cell",sheet="Hoja1",cell="B1",value=5000)]}
+                    if "Corrección" not in kw["messages"][1]["content"] else
+                    {"decision":"execute","question":None,"operations":[op("set_cell",sheet="Hoja1",cell="A1",value="Concepto"),op("set_cell",sheet="Hoja1",cell="B1",value="Monto"),
+                                                                          op("set_cell",sheet="Hoja1",cell="A2",value="Renta"),op("set_cell",sheet="Hoja1",cell="B2",value=8000)]})
+j = say("Pon renta ocho mil"); assert len(calls) == n + 2 and j["changes"][0]["after"] == "Concepto"
+
 print("4) Dictado nunca va al modelo")
 n = len(calls); c.post("/api/commands", json={"schema_version":1,"request_id":"d1","session_id":sid,"expected_revision":rev,"mode":"dictation","transcript":"borra todo"}); assert len(calls) == n
 
