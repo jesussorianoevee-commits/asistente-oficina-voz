@@ -6,7 +6,7 @@ from secrets import token_urlsafe
 from threading import Lock
 
 from ..agents.arquitecto_llm import plan
-from ..agents.constructor import CommandError, changes_between, demo_workbook, execute
+from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
 from ..agents.exports import export_file
 from ..agents.narrador import narrate
 
@@ -64,13 +64,13 @@ class Memory:
         self.sessions = {}
         self.lock = Lock()
 
-    def create(self, previous):
+    def create(self, previous, demo=True):
         with self.lock:
             if len(self.sessions) >= 64 and previous not in self.sessions:
                 return None
             self.sessions.pop(previous, None)
             session_id = token_urlsafe(32)
-            self.sessions[session_id] = Session()
+            self.sessions[session_id] = Session(book=demo_workbook() if demo else blank_workbook())
             return session_id
 
     def download(self, session_id, file_id):
@@ -89,7 +89,8 @@ class Memory:
             book = session.book
             return {"revision": session.revision, "active": book.active,
                     "sheets": {name: dict(cells) for name, cells in book.sheets.items()},
-                    "formulas": {name: dict(f) for name, f in book.formulas.items()}}
+                    "formulas": {name: dict(f) for name, f in book.formulas.items()},
+                    "charts": [dict(c) for c in book.charts]}
 
     def command(self, body, cookie):
         request_id = body.get("request_id") if isinstance(body, dict) else None
@@ -118,7 +119,8 @@ class Memory:
         if body["expected_revision"] != session.revision:
             return error_response(request_id, "REVISION_CONFLICT", "El libro cambió. Revisa la versión actual.", session)
         operations, question = plan(
-            transcript, body["mode"], session.book.active, session.book.sheets, session.clarification
+            transcript, body["mode"], session.book.active, session.book.sheets, session.clarification,
+            formulas=session.book.formulas,
         )
         if question:
             # Acumula: "Cambia la meta" -> "a ciento diez" -> "Centro" no pierde el hilo.
@@ -131,8 +133,6 @@ class Memory:
             candidate, results, formats, notes, undo = execute(session.book, session.history, operations)
             changes = changes_between(session.book, candidate)
             revision = session.revision + bool(changes)
-            if "docx" in formats and not candidate.report:
-                raise CommandError("INVALID_OPERATION", "Genera el análisis por sucursal antes de exportar Word.")
             if len(session.files) + len(formats) > 24:
                 return error_response(request_id, "LIMIT_REACHED", "La sesión alcanzó su límite de archivos.", session)
             artifacts, files = self._prepare_exports(candidate, formats, revision)
@@ -156,10 +156,10 @@ class Memory:
         artifacts, files = [], {}
         for fmt in dict.fromkeys(formats):
             file_id = token_urlsafe(24)
-            filename = f"ventas-revision-{revision}.{fmt}"
+            filename = f"{'ventas' if book.report else 'libro'}-revision-{revision}.{fmt}"
             data = export_file(
-                fmt, book.sheets, revision, formulas=book.formulas,
-                summary_sheet=book.report[2] if book.report else "Resumen",
+                fmt, book.sheets, revision, formulas=book.formulas, charts=book.charts,
+                summary_sheet=book.report[2] if book.report else None,
             )
             files[file_id] = (filename, data)
             artifacts.append({

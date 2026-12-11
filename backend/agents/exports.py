@@ -11,6 +11,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 
@@ -18,10 +19,30 @@ from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 XML_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
-def _save_excel(workbook, revision, output, formulas, summary_sheet):
+def _add_charts(book, charts):
+    for spec in charts:
+        sheet = book[spec["sheet"]]
+        (c1, r1), (c2, r2) = (coordinate_from_string(ref) for ref in spec["data"].split(":"))
+        c1, c2 = (_column_index(c) for c in (c1, c2))
+        chart = {"bar": BarChart, "line": LineChart, "pie": PieChart}[spec["type"]]()
+        if spec["title"]:
+            chart.title = spec["title"]
+        chart.add_data(Reference(sheet, min_col=c1 + 1, max_col=c2, min_row=r1, max_row=r2), titles_from_data=True)
+        chart.set_categories(Reference(sheet, min_col=c1, max_col=c1, min_row=r1 + 1, max_row=r2))
+        sheet.add_chart(chart, spec["anchor"])
+
+
+def _column_index(letters):
+    n = 0
+    for c in letters:
+        n = n * 26 + ord(c) - 64
+    return n
+
+
+def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=()):
     book = Workbook()
     book.remove(book.active)
-    book.properties.title = "Ventas frente a presupuesto"
+    book.properties.title = "Ventas frente a presupuesto" if summary_sheet else "Libro por voz"
     book.properties.description = f"Revisión {revision}"
     book.properties.revision = str(revision)
     caches = {}
@@ -58,6 +79,7 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet):
             path = f"xl/worksheets/sheet{index}.xml"
             caches[path] = {reference: values.get(reference) for reference in calculated}
 
+    _add_charts(book, charts)
     if summary_sheet in book.sheetnames:
         book.active = book[summary_sheet]
     if not caches:
@@ -106,7 +128,29 @@ def _report_text(value, deviation):
     return str(value)
 
 
-def _save_word(workbook, revision, output, summary_sheet):
+def _save_sheets_word(report, workbook, charts):
+    """Libro sin análisis de ventas: una tabla por hoja con sus valores calculados."""
+    for name, values in workbook.items():
+        report.add_heading(name, level=1)
+        if not values:
+            report.add_paragraph("Hoja vacía.")
+            continue
+        refs = [coordinate_from_string(ref) for ref in values]
+        columns = range(1, max(_column_index(c) for c, _ in refs) + 1)
+        rows = range(1, max(r for _, r in refs) + 1)
+        table = report.add_table(rows=0, cols=len(columns))
+        table.style = "Light Shading Accent 1"
+        for row in rows:
+            cells = table.add_row().cells
+            for index, column in enumerate(columns):
+                value = values.get(f"{get_column_letter(column)}{row}")
+                cells[index].text = "" if value is None else str(value)
+        for spec in (c for c in charts if c["sheet"] == name):
+            kind = {"bar": "barras", "line": "líneas", "pie": "circular"}[spec["type"]]
+            report.add_paragraph(f"Gráfica de {kind}" + (f": {spec['title']}" if spec["title"] else "") + f" ({spec['data']}).")
+
+
+def _save_word(workbook, revision, output, summary_sheet, charts=()):
     report = Document()
     report.core_properties.title = "Ventas frente a presupuesto"
     report.core_properties.subject = f"Revisión {revision}"
@@ -127,8 +171,12 @@ def _save_word(workbook, revision, output, summary_sheet):
     title.font.color.rgb = RGBColor(0, 0, 0)
     for border in title.element.xpath("./w:pPr/w:pBdr/w:bottom"):
         border.set(qn("w:val"), "nil")
-    report.add_heading("Ventas frente a presupuesto", level=0)
+    report.add_heading("Ventas frente a presupuesto" if summary_sheet else "Libro por voz", level=0)
     report.add_paragraph(f"Revisión {revision} del libro")
+    if not summary_sheet:
+        _save_sheets_word(report, workbook, charts)
+        report.save(output)
+        return
 
     values = workbook.get(summary_sheet, {})
     if not values:
@@ -169,13 +217,13 @@ def _save_word(workbook, revision, output, summary_sheet):
     report.save(output)
 
 
-def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen"):
-    """Serialize calculated values, with optional trusted Excel formulas."""
+def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=()):
+    """Serialize calculated values, with optional trusted Excel formulas and charts."""
     output = BytesIO()
     if format == "xlsx":
-        _save_excel(workbook, revision, output, formulas or {}, summary_sheet)
+        _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts)
     elif format == "docx":
-        _save_word(workbook, revision, output, summary_sheet)
+        _save_word(workbook, revision, output, summary_sheet, charts)
     else:
         raise ValueError(f"Formato de exportación no compatible: {format}")
     return output.getvalue()

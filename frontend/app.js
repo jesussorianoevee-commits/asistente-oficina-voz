@@ -72,6 +72,64 @@ function drawBook() {
     body.push(tr);
   }
   byId("grid").replaceChildren(...body);
+  byId("charts").replaceChildren(...(book.charts || []).filter((c) => c.sheet === shownSheet)
+    .map((spec) => drawChart(spec, cells)));
+}
+
+const CHART_NAMES = { bar: "de barras", line: "de líneas", pie: "circular" };
+const COLORS = ["#145044", "#c2611a", "#4a78b5", "#8a5a9e", "#b0912a"];
+
+function drawChart(spec, cells) {
+  // Vista previa sencilla en SVG; el archivo de Excel lleva la gráfica real de openpyxl.
+  const [start, end] = spec.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+  const cols = [], rows = [];
+  for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
+  for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
+  const labels = rows.slice(1).map((r) => String(cells[cols[0] + r] ?? ""));
+  const series = cols.slice(1).map((c) => ({
+    name: String(cells[c + rows[0]] ?? c),
+    values: rows.slice(1).map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+  }));
+  const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`);
+  const el = (tag, attrs, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    svg.append(node);
+  };
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  if (spec.type === "pie") {
+    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    let angle = -Math.PI / 2;
+    series[0].values.forEach((v, i) => {
+      const next = angle + (Math.max(0, v) / total) * 2 * Math.PI;
+      const p = (a) => `${W / 2 + 90 * Math.cos(a)} ${H / 2 + 90 * Math.sin(a)}`;
+      el("path", { d: `M${W / 2} ${H / 2} L${p(angle)} A90 90 0 ${next - angle > Math.PI ? 1 : 0} 1 ${p(next)} Z`, fill: COLORS[i % COLORS.length] });
+      el("text", { x: W - 10, y: 20 + i * 18, "text-anchor": "end", fill: COLORS[i % COLORS.length] }, `${labels[i]}: ${v}`);
+      angle = next;
+    });
+  } else {
+    const step = (W - 2 * pad) / Math.max(1, labels.length);
+    const y = (v) => H - pad - (v / max) * (H - 2 * pad);
+    el("line", { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: "#60796d" });
+    series.forEach((s, k) => {
+      if (spec.type === "bar") {
+        const w = (step * 0.7) / series.length;
+        s.values.forEach((v, i) => el("rect", { x: pad + i * step + step * 0.15 + k * w, y: y(v), width: w, height: H - pad - y(v), fill: COLORS[k % COLORS.length] }));
+      } else {
+        el("polyline", { points: s.values.map((v, i) => `${pad + i * step + step / 2},${y(v)}`).join(" "), fill: "none", stroke: COLORS[k % COLORS.length], "stroke-width": 3 });
+      }
+    });
+    labels.forEach((label, i) => el("text", { x: pad + i * step + step / 2, y: H - pad + 16, "text-anchor": "middle" }, label));
+  }
+  el("text", { x: W / 2, y: H + 22, "text-anchor": "middle", "font-weight": 650 },
+    spec.title || `Gráfica ${CHART_NAMES[spec.type]}`);
+  const figure = document.createElement("figure");
+  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
+  figure.append(svg);
+  return figure;
 }
 
 async function refreshBook(changes = []) {
@@ -161,8 +219,9 @@ function showResult(response) {
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
-    ...changes.map(({ sheet, cell, before, after }) =>
-      `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
+    ...changes.map(({ sheet, cell, before, after, chart }) => chart
+      ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
+      : `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
     ...results.map(({ label, sheet, cell, value }) =>
       `${label}: ${value} (${sheet}, ${cell})`),
   ];
@@ -242,6 +301,7 @@ function submit(value) {
 
 sessionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const demo = event.submitter?.value !== "blank";
   if (busy) return;
   busy = true;
   if (recognition) stopVoice("Micrófono pausado.");
@@ -262,7 +322,7 @@ sessionForm.addEventListener("submit", async (event) => {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ demo: true }),
+      body: JSON.stringify({ demo }),
     });
     if (!reply.ok) throw new Error("No se pudo iniciar la sesión");
     const { schema_version, session_id, revision } = await reply.json();
@@ -271,11 +331,11 @@ sessionForm.addEventListener("submit", async (event) => {
       throw new Error("Respuesta de sesión inválida");
     }
     session = { id: session_id, revision };
-    byId("start-session").textContent = "Empezar una nueva sesión de demostración";
-    message = `Sesión de demostración iniciada. Revisión ${revision}.`;
+    message = demo
+      ? `Demo de ventas abierta, con las hojas Ventas y Presupuesto. Revisión ${revision}.`
+      : "Hoja en blanco lista. Estás en Hoja1, celda A1. Dicta tu tabla.";
     void refreshBook();
   } catch {
-    byId("start-session").textContent = "Reintentar inicio de sesión";
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
   } finally {
     busy = false;

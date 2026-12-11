@@ -60,3 +60,6 @@ main:has(#book:not([hidden])) { max-width: 64rem; }
 #grid td.changed { background: #ffe9a8; animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: #ffb938; } }
 @media (prefers-reduced-motion: reduce) { #grid td.changed { animation: none; } }
+#session button + button { margin-left: .5rem; }
+#charts figure { margin: 1rem 0 0; max-width: 32rem; }
+#charts text { font: 12px system-ui, sans-serif; fill: #18332f; }

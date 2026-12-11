@@ -16,7 +16,8 @@
     <section aria-labelledby="session-title">
       <h2 id="session-title">Sesión de trabajo</h2>
       <form id="session">
-        <button id="start-session">Iniciar sesión de demostración</button>
+        <button id="start-session" value="demo">Iniciar con la demo de ventas</button>
+        <button id="start-blank" value="blank">Empezar con una hoja en blanco</button>
       </form>
       <p id="revision" hidden></p>
     </section>
@@ -40,12 +41,13 @@
       </form>
       <label class="toggle"><input id="narration" type="checkbox" checked> Leer respuestas en voz alta</label>
       <p id="voice-status" role="status">Activa el micrófono para enviar comandos por voz. Di «Pausa el micrófono» para detenerlo.</p>
-      <p>Por ejemplo, «Compara las ventas con el presupuesto por sucursal».</p>
+      <p>Por ejemplo, «Compara las ventas con el presupuesto por sucursal», o en hoja en blanco: «Escribe en A1 Producto y en B1 Piezas», «Suma la columna B», «Haz una gráfica de barras».</p>
     </section>
     <section aria-labelledby="book-title" id="book" hidden>
       <h2 id="book-title">Libro de Excel en vivo</h2>
       <div id="sheet-tabs" role="group" aria-label="Hojas del libro"></div>
       <div class="grid-wrap"><table id="grid"></table></div>
+      <div id="charts"></div>
     </section>
     <section aria-labelledby="result-title">
       <h2 id="result-title">Resultado</h2>

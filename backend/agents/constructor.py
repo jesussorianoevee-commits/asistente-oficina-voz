@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from math import isfinite
 from re import fullmatch
 
+from .formulas import FormulaError, allowed, cells_in, evaluate, normalize, recalc
+
 
 class CommandError(Exception):
     def __init__(self, code, message):
@@ -18,6 +20,7 @@ class Workbook:
     active: dict
     report: tuple | None = None
     formulas: dict = field(default_factory=dict)
+    charts: list = field(default_factory=list)
 
 
 def demo_workbook():
@@ -30,6 +33,35 @@ def demo_workbook():
         },
         {"sheet": "Ventas", "cell": "A1"},
     )
+
+
+def blank_workbook():
+    return Workbook({"Hoja1": {}}, {"sheet": "Hoja1", "cell": "A1"})
+
+
+CHART_NAMES = {"bar": "de barras", "line": "de líneas", "pie": "circular"}
+
+
+def add_chart(book, sheet, kind, data, title, anchor):
+    """Decisión 15 del contrato: valida y agrega la gráfica. Primera columna = categorías, primera fila = encabezados."""
+    if sheet not in book.sheets:
+        raise CommandError("UNKNOWN_SHEET", "No encontré esa hoja.")
+    select_cell(book, sheet, anchor)
+    try:
+        rows = cells_in(data) if isinstance(data, str) and fullmatch(r"[A-Z]{1,2}[1-9]\d{0,2}:[A-Z]{1,2}[1-9]\d{0,2}", data) else None
+    except FormulaError:
+        rows = None
+    if kind not in CHART_NAMES or not rows or len(rows) < 2 or len(rows[0]) < 2 or len(rows) * len(rows[0]) > 1000:
+        raise CommandError("INVALID_OPERATION", "Dime el tipo de gráfica (barras, líneas o circular) y un rango con categorías y números, por ejemplo A1 a B4.")
+    if kind == "pie" and len(rows[0]) != 2:
+        raise CommandError("INVALID_OPERATION", "Una gráfica circular usa una sola columna de números. Dime cuál columna quieres.")
+    values = book.sheets[sheet]
+    if not any(type(values.get(cell)) in (int, float) for row in rows[1:] for cell in row[1:]):
+        raise CommandError("INVALID_OPERATION", "Ese rango no tiene números para graficar.")
+    if len(book.charts) >= 10:
+        raise CommandError("INVALID_OPERATION", "El libro ya tiene 10 gráficas.")
+    book.charts.append({"sheet": sheet, "type": kind, "data": data,
+                        "title": title if isinstance(title, str) and title.strip() else None, "anchor": anchor})
 
 
 def select_cell(book, sheet, cell):
@@ -114,6 +146,9 @@ def changes_between(before, after):
             if (previous != current or type(previous) is not type(current)
                     or (cell in old_formulas) != (cell in new_formulas)):
                 changes.append({"sheet": sheet, "cell": cell, "before": previous, "after": current})
+    for chart in [c for c in after.charts if c not in before.charts] + [c for c in before.charts if c not in after.charts]:
+        changes.append({"sheet": chart["sheet"], "cell": chart["anchor"], "before": None, "after": None,
+                        "chart": {key: chart[key] for key in ("type", "data", "title")}})
     return changes
 
 
@@ -140,6 +175,25 @@ def execute(book, history, operations):
                     report_tables(candidate)
             if candidate.report:
                 results = report_results(candidate)
+        elif op == "set_formula":
+            sheet, cell = args["sheet"], args["cell"]
+            select_cell(candidate, sheet, cell)
+            formula = normalize(args["formula"]) if isinstance(args["formula"], str) else ""
+            if not allowed(formula):
+                raise CommandError("INVALID_OPERATION", "Puedo usar suma, promedio, máximo, mínimo, contar, si y buscarv.")
+            try:
+                value = evaluate(formula, candidate.sheets, sheet)
+            except (FormulaError, ArithmeticError, TypeError, ValueError):
+                raise CommandError("INVALID_OPERATION", "No pude calcular esa fórmula. Revisa el rango.")
+            candidate.formulas.setdefault(sheet, {})[cell] = formula
+            candidate.sheets[sheet][cell] = value
+            results = [{"label": f"Resultado de {cell}", "sheet": sheet, "cell": cell, "value": value}]
+        elif op == "add_chart":
+            add_chart(candidate, args["sheet"], args["type"], args["data"], args.get("title"), args["anchor"])
+            chart = candidate.charts[-1]
+            narration.append(f"Agregué una gráfica {CHART_NAMES[chart['type']]}"
+                             + (f", {chart['title']}," if chart["title"] else "")
+                             + f" con los datos de {chart['data']} en {chart['sheet']}, {chart['anchor']}.")
         elif op == "build_report":
             actual, budget, summary = (args[key] for key in ("actual_sheet", "budget_sheet", "summary_sheet"))
             if actual not in candidate.sheets or budget not in candidate.sheets:
@@ -170,4 +224,6 @@ def execute(book, history, operations):
             exports.append(args["format"])
         else:
             raise CommandError("INVALID_OPERATION", "Esa operación no está disponible.")
+    if not undo:
+        recalc(candidate)
     return candidate, results, exports, narration, undo
