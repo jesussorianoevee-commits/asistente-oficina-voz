@@ -24,9 +24,9 @@ def make_routes():
     @routes.post("/api/sessions")
     def create_session():
         body = request.get_json(silent=True)
-        if not isinstance(body, dict) or body.get("demo") is not True:
-            return jsonify(error={"message": "Solicita una sesión de demostración."}), 400
-        session_id = memory.create(request.cookies.get(COOKIE))
+        if not isinstance(body, dict) or type(body.get("demo")) is not bool:
+            return jsonify(error={"message": "Indica demo: true (ventas) o demo: false (hoja en blanco)."}), 400
+        session_id = memory.create(request.cookies.get(COOKIE), body["demo"])
         if session_id is None:
             return jsonify(error={"message": "La demostración alcanzó su límite de sesiones."}), 429
         response = jsonify(schema_version=1, session_id=session_id, revision=0)
