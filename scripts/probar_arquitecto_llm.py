@@ -82,3 +82,17 @@ print("5) undo con otra operacion -> invalido -> reglas")
 try: A._to_contract({"decision":"execute","question":None,"operations":[op("undo"),op("export",format="xlsx")]}, {"Ventas":{}}); assert False
 except ValueError: pass
 print("OK")
+
+print("6) Errores de forma del modelo se acomodan")
+ops, _ = A._to_contract({"decision": "execute", "question": None, "operations": [
+    op("add_sheet", sheet="Resumen"), op("set_cell", sheet="Resumen", cell="B1", value="=Hoja1!C6"),
+    op("add_chart", sheet="Resumen", type="bar", data="HOJA1!A1:C5", title=None, anchor="E2")]}, {"Hoja1": {}})
+assert ops[0]["args"]["name"] == "Resumen" and ops[1] == {"op": "set_formula", "args": {"sheet": "Resumen", "cell": "B1", "formula": "=Hoja1!C6"}}
+assert ops[2]["args"]["sheet"] == "Hoja1" and ops[2]["args"]["data"] == "A1:C5"
+
+print("7) Voz: celdas escritas antes del formato")
+from backend.agents.narrador import narrate
+cells = [{"sheet": "Hoja1", "cell": c, "before": None, "after": 1} for c in ("A1", "B1")]
+speech = narrate(cells + [{"sheet": "Hoja1", "format": {"range": "B1"}}], [], [], ["Di formato de moneda a Hoja1, B1."], {"sheet": "Hoja1", "cell": "A1"})
+assert speech.startswith("Escribí 2 celdas") and "formato" in speech, speech
+print("OK")
