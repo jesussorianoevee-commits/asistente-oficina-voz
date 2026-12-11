@@ -1,9 +1,13 @@
 # Estado del equipo — Asistente de oficina por voz (Deskathon 2026)
 
-Actualizado: viernes 11 dic 2026, ~13:47 CST. Dueño: Muse.
+Actualizado: viernes 11 dic 2026, ~17:35 CST (Claude, a pedido de Humberto). Dueño: Muse.
 Regla: cada PR actualiza su línea en esta tabla antes de fusionarse.
 Formato de actualización: estado · rama/commit · qué probé y resultado ·
 bloqueo o decisión pendiente · siguiente acción y dueño.
+
+Verificación de Claude del 11 dic ~17:30 (Render, main 291e249): cuentas,
+saludo, subida, arreglos del Arquitecto, app instalable y Excel + Word con
+cifras corregidas, todo bien en vivo (detalle abajo).
 
 Verificación de Muse del 11 dic ~13:45 (Render, main 783b005):
 subida completa de punta a punta con un Excel real (ver abajo). Lección del
@@ -71,6 +75,8 @@ prueba** («No se pudo usar el micrófono. Revisa permisos y conexión»): ese
 entorno no tiene micrófono; falta probarlo en persona en el teléfono/PC de
 Humberto con permiso de micrófono. En vista angosta el interruptor «Leer en
 voz alta» apareció deshabilitado en una corrida; en escritorio alterna bien.
+Revisado por Claude 17:30 en vivo (380 px y Pixel 7): habilitado y alterna
+bien; no se reprodujo.
 
 **Batería de errores vocales (13:45, sesión demo, 10 comandos con errores
 típicos de reconocimiento):** 7 de 10 bien — «siento diez» entendido como
@@ -80,10 +86,10 @@ varras» como gráfica de barras, frase incompleta y número dudoso
 ARREGLADOS por Muse (PR por abrir):** «Leme la tabla» no activaba la lectura
 (ahora «leme» se acepta como «léeme»); «Sube un archibo» no abría el diálogo
 (ahora el sustantivo se acepta si se parece a «archivo»/«documento»,
-distancia ≤ 2). **1 fallo de backend, ARREGLADO por Claude (PR de arreglos):** ante «Sube un archibo»
+distancia ≤ 2; FUSIONADO en PR #27). **1 fallo de backend, ARREGLADO por Claude (PR #29, verificado en vivo):** ante «Sube un archibo»
 el Arquitecto respondió «No puedo subir archivos directamente», falso: el
 Arquitecto debe saber que la subida existe y guiar al diálogo («Di Sube un
-archivo y elige el archivo»). **Detalle menor, ARREGLADO por Claude (ahora dice «B2 ya tenía 150. No hizo falta cambiar nada»):** cuando el
+archivo y elige el archivo»). **Detalle menor, ARREGLADO por Claude (PR #29; ahora dice «B2 ya tenía 150. No hizo falta cambiar nada»):** cuando el
 valor ya es el pedido, la narración dice solo «Celda activa» sin confirmar
 qué pasó.
 
@@ -91,10 +97,10 @@ qué pasó.
 
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
-| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida fusionado (PR #25), arreglo de errores vocales en frontend (PR por abrir) | PR #20, #21, #23, #25 | Nada | Monitoreo de PRs; video |
-| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | Cuentas HECHAS (PR #28). Subida en el Arquitecto y narración sin cambio: ARREGLADOS | — |
+| Muse | `ia/muse-coordinacion` | Tablero; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida (PR #25), errores vocales en frontend (PR #27) | PR #20, #21, #23, #25, #27 | Nada | Monitoreo de PRs; video |
+| Claude | `ia/claude-pwa` | Todo lo asignado FUSIONADO y verificado en vivo: Groq + Qwen, contrato v1.2–v1.5, Excel funcional, funciones corporativas, subida backend (#26), cuentas sin registro + saludo por voz (#28), arreglos del Arquitecto (#29), app instalable Windows/Android (#30) | PR #9, #12–#15, #17–#19, #24, #26, #28–#30 | Nada | `.docx` solo para dictar (si sobra tiempo) |
 | Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) y el frontend de subida (PR #25) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
-| Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22, #24, #25, #26 FUSIONADOS; main en 783b005, Render en vivo verificado 13:45 | `783b005` | — | Probar micrófono en persona; probar Word; video |
+| Humberto | `humano/humberto-backend` | Hasta PR #30 FUSIONADOS; main 291e249 desplegado y verificado 17:30 | `291e249` | — | Probar en persona: micrófono, instalar en Windows y Android, NVDA/Narrador/TalkBack; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
 
 ## Hito 1 (jueves): escuchar un comando, cambiar una celda, anunciar su valor, exportar un XLSX que abra
@@ -113,13 +119,15 @@ Interfaz como Excel (PR #20). Subida por voz de punta a punta (PR #25 + #26).
 - Botones probados con clics reales (13:45): todo funciona salvo el
   micrófono, que no se pudo probar en el entorno automatizado.
 - Errores vocales probados (13:45): 7/10 bien; 2 arreglos de frontend por
-  Muse; 1 arreglo de backend para Claude.
+  Muse (PR #27); 1 arreglo de backend por Claude (PR #29). Verificado en vivo.
 - Cuentas de usuario (Claude): HECHO, gratis y sin registro (decisión de Humberto 11 dic): cookie + SQLite, saludo por voz que pregunta por discapacidad visual, archivos por cuenta. Contrato decisión 24.
-- App instalable (Claude, PR de PWA): se instala desde Chrome o Edge en Windows y desde Chrome en Android (botón «Instalar app» o menú del navegador); voz en español elegida explícitamente; si el micrófono está bloqueado lo dice en voz alta con los pasos de Windows o Android; botones de 48 px en pantallas táctiles.
+- App instalable (Claude, PR #30, verificada en vivo 17:30: Chromium sin errores de instalación, service worker activo): se instala desde Chrome o Edge en Windows y desde Chrome en Android (botón «Instalar app» o menú del navegador); voz en español elegida explícitamente; si el micrófono está bloqueado lo dice en voz alta con los pasos de Windows o Android; botones de 48 px en pantallas táctiles.
 - Probar el micrófono y el lector de pantalla en persona (NVDA o Narrador en Windows, TalkBack en Android).
-- Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
+- Word con cifras corregidas: HECHO (Claude, en vivo 17:30). Demo → comparar → «Cambia la venta de Centro a 150» → «Exporta a Excel y a Word»: los dos de la revisión 2; Excel con fórmulas entre hojas, Word con Centro 150 / 100 / +50 y Norte 90 / 80 / +10.
+- Instalar la app en persona en Windows (Edge o Chrome) y Android (Chrome).
 - Grabar el video (guion en docs/demo.md) y guardar entrega preliminar.
 - Conectar Word solo después de que Excel pase la prueba completa.
+- Límite conocido: en Render gratis cada despliegue o reinicio borra cuentas y archivos guardados (SQLite en disco efímero). No redesplegar justo antes de grabar si se van a mostrar «Mis archivos».
 
 ## Decisiones pendientes
 
