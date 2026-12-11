@@ -17,6 +17,17 @@ Excel funcional por voz, de cualquier tipo, no solo de precios. HECHO y
 publicado (PR #12 y #13): hoja en blanco, cualquier tabla, sumas y fórmulas,
 gráficas (barras, líneas, circular). Detalle en `plan-excel-por-voz.md`.
 
+## Cuentas de usuario con inicio de sesión por voz (11 dic ~11:10, decisión de Humberto)
+
+Se hace ahora, con el patrón de Industrialpedia (usuarios, hash, sesión por
+cookie, cada quien ve solo sus archivos; sin copiar código). **Dueño: Claude**
+(backend, con Humberto; documenta las rutas en `contracts/`). Registro +
+login por voz (la contraseña nunca se lee en voz alta), libros guardados por
+usuario en SQLite, memoria entre sesiones. **El flujo anónimo no se toca:**
+el video no depende de esto. Límite honesto: en Render gratis el SQLite se
+borra al redesplegar; para el producto real hace falta Postgres. Detalle en
+`plan-excel-por-voz.md`.
+
 ## Interfaz como Excel (11 dic ~11:03, decisión de Humberto)
 
 La pantalla debe verse como Excel, con las opciones integradas, no como una
@@ -39,7 +50,7 @@ llaves balanceadas.**
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
 | Muse | `ia/muse-coordinacion` | Tablero al día; plan funcional e interfaz Excel registrados | PR #3, #7, #10 | Nada | docs/demo.md (guion); monitoreo de PRs |
-| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13 FUSIONADOS: Groq, contrato v1.2, Excel funcional | PR #9, #12, #13 | Nada | Apoyo a Codex si el contrato cambia |
+| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13 FUSIONADOS: Groq, contrato v1.2, Excel funcional | PR #9, #12, #13 | **Nuevo: cuentas de usuario con login por voz (ver plan)** | Cuentas (SQLite, registro/login, archivos por usuario) |
 | Codex | `ia/codex-frontend` | No estará (11 dic); Muse hizo la interfaz como Excel (PR #16) | PR #4, #11 | Fusionar PR #16 | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | PR #8, #11, #13 FUSIONADOS; servicio Render en vivo con la versión nueva | `dad0c5b`, PR #8, #11, #13 | Cambiar rama principal a `main` | Probar flujo completo en vivo con llave; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
@@ -54,6 +65,7 @@ en la página (PR #11). Excel funcional (PR #13).
 - GROQ_API_KEY en Render: HECHO por Humberto; verificado en vivo.
 - Versión funcional: HECHA y publicada (hoja en blanco, sumas, gráficas).
 - Interfaz como Excel (Codex): rehacer el layout; la voz manda.
+- Cuentas de usuario con login por voz (Claude): registro/login, libros por usuario en SQLite; el flujo anónimo no se toca.
 - Probar el micrófono y el lector de pantalla en persona.
 - Probar el flujo completo desde una sesión nueva; Antigravity reproduce el flujo.
 - Grabar primer video y guardar entrega preliminar cuando esté disponible.
