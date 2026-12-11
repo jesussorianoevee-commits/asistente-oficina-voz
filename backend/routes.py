@@ -38,6 +38,15 @@ def make_routes():
         body, status = memory.command(request.get_json(silent=True), request.cookies.get(COOKIE))
         return jsonify(body), status
 
+    @routes.post("/api/upload")
+    def upload():
+        file = request.files.get("file")
+        if file is None:
+            body, status = error_response(None, "BAD_REQUEST", "No recibí ningún archivo.")
+        else:
+            body, status = memory.upload(request.cookies.get(COOKIE), file.filename, file.read())
+        return jsonify(body), status
+
     @routes.get("/api/workbook")
     def workbook():
         view = memory.workbook(request.cookies.get(COOKIE))
