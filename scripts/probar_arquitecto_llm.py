@@ -47,9 +47,15 @@ j = say("Cambia la meta de Norte a noventa"); assert j["changes"][0]["after"] ==
 REPLY = lambda kw: RuntimeError("API caida")
 j = say("Cambia la meta de Norte a cien"); assert j["changes"][0]["after"] == 100
 
-print("3b) Limite 429 -> reintenta con el modelo chico")
+print("3b) Limite 429 -> pasa a Qwen al instante (otro cupo), sin esperar")
+A.time.sleep = lambda seconds: (_ for _ in ()).throw(AssertionError("no debe esperar"))
 REPLY = lambda kw: urllib.error.HTTPError(A.ENDPOINT, 429, "limit", {}, None) if kw["model"] == A.MODEL else {"decision":"execute","question":None,"operations":[op("set_cell",sheet="Presupuesto",cell="B3",value=85)]}
-j = say("Pon la meta de Norte en ochenta y cinco"); assert j["changes"][0]["after"] == 85 and calls[-1]["model"] == "openai/gpt-oss-20b"
+j = say("Pon la meta de Norte en ochenta y cinco"); assert j["changes"][0]["after"] == 85 and calls[-1]["model"] == "qwen/qwen3.8-27b"
+
+print("3b2) Grande y Qwen saturados -> espera y al final usa el chico")
+A.time.sleep = lambda seconds: None
+REPLY = lambda kw: urllib.error.HTTPError(A.ENDPOINT, 429, "limit", {}, None) if kw["model"] != A.FALLBACK_MODEL else {"decision":"execute","question":None,"operations":[op("set_cell",sheet="Presupuesto",cell="B3",value=86)]}
+j = say("Pon la meta de Norte en ochenta y seis"); assert j["changes"][0]["after"] == 86 and [k["model"] for k in calls[-5:]] == [A.MODEL, A.BACKUP_MODEL, A.MODEL, A.BACKUP_MODEL, A.FALLBACK_MODEL]
 
 print("3c) Groq saturado en los dos modelos -> LIMIT_REACHED, sin aclaracion pendiente")
 A.time.sleep = lambda seconds: None
