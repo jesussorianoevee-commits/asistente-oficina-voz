@@ -41,6 +41,8 @@ function sheetStyles(name) {
 
 function drawBook() {
   byId("book").hidden = !book;
+  const ref = byId("cell-ref");
+  if (ref) ref.textContent = book ? book.active.cell : "A1";
   if (!book) return;
   byId("sheet-tabs").replaceChildren(...Object.keys(book.sheets).map((name) => {
     const tab = document.createElement("button");
