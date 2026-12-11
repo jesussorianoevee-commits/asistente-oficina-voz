@@ -93,6 +93,7 @@ button[aria-pressed="true"] { background: #c43d2a; border-color: #c43d2a; }
 #grid th { background: #f3f3f3; font-weight: 600; color: #444; min-width: 2rem; text-align: center; }
 #grid td.num { text-align: right; }
 #grid td.active { outline: 3px solid #107c41; outline-offset: -3px; }
+#grid td.bold { font-weight: 700; }
 #grid td.changed { background: #ffe9a8; animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: #ffb938; } }
 @media (prefers-reduced-motion: reduce) { #grid td.changed { animation: none; } }
