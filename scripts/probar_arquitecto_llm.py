@@ -83,6 +83,12 @@ try: A._to_contract({"decision":"execute","question":None,"operations":[op("undo
 except ValueError: pass
 print("OK")
 
+print("8) Exportar/deshacer no llaman al modelo")
+n = len(calls)
+for phrase in ("Exporta a Excel", "Deshaz el último cambio"):
+    ops, _ = A.plan(phrase, "command", {"sheet": "Hoja1", "cell": "A1"}, {"Hoja1": {}}, None, {})
+    assert ops and ops[0]["op"] in ("export", "undo") and len(calls) == n, phrase
+
 print("6) Errores de forma del modelo se acomodan")
 ops, _ = A._to_contract({"decision": "execute", "question": None, "operations": [
     op("add_sheet", sheet="Resumen"), op("set_cell", sheet="Resumen", cell="B1", value="=Hoja1!C6"),

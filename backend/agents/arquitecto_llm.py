@@ -267,6 +267,11 @@ def plan(transcript, mode, active, workbook, clarification=None, formulas=None):
     # El dictado es texto literal: nunca pasa por el modelo.
     if mode == "dictation" or not os.environ.get("GROQ_API_KEY"):
         return arquitecto.plan(transcript, mode, active, workbook, clarification)
+    # Exportar, deshacer y "qué hojas hay" no necesitan modelo: las reglas los resuelven al instante y sin gastar cupo.
+    if clarification is None and len(transcript.split()) <= 8:
+        quick, question = arquitecto.plan(transcript, mode, active, workbook)
+        if not question and quick and all(o["op"] in ("export", "undo", "describe_workbook") for o in quick):
+            return quick, None
     state = {
         "celda_activa": active,
         "hojas": workbook,
