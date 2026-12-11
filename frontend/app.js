@@ -365,7 +365,7 @@ function readAloud(text) {
   if (/^(ayuda|que puedo decir|que puedo hacer)$/.test(plain)) return HELP;
   if (/^(mas lento|habla mas lento)$/.test(plain)) { rate = Math.max(0.6, rate - 0.2); return "Hablo más lento."; }
   if (/^(mas rapido|habla mas rapido)$/.test(plain)) { rate = Math.min(1.8, rate + 0.2); return "Hablo más rápido."; }
-  if (!/^(donde estoy|que hojas hay|cuantas hojas hay|lee|leeme|dime|que hay)\b/.test(plain)) return null;
+  if (!/^(donde estoy|que hojas hay|cuantas hojas hay|lee|leeme|leme|dime|que hay)\b/.test(plain)) return null;
   if (!book) return "Primero inicia una sesión.";
   // "... de la hoja Resumen" / "... en Resumen": si no, la hoja que se está mostrando.
   const names = Object.keys(book.sheets);
@@ -419,7 +419,7 @@ function readAloud(text) {
       return `Gráfica ${CHART_NAMES[chart.type]}${chart.title ? `, ${chart.title}` : ""}. ${parts.join(", ")}.`;
     }).join(" ");
   }
-  if (/^(lee|leeme)\b/.test(plain) && /\b(tabla|hoja|todo)\b/.test(plain)) {
+  if (/^(lee|leeme|leme)\b/.test(plain) && /\b(tabla|hoja|todo)\b/.test(plain)) {
     const { rows } = extent(sheet);
     if (!rows) return `La hoja ${sheet} está vacía.`;
     const limit = Math.min(rows, 15);
@@ -429,6 +429,22 @@ function readAloud(text) {
       (rows > limit ? ` Hay ${rows - limit} filas más; pide una fila para escucharla.` : "");
   }
   return null;
+}
+
+// Distancia de edición entre dos palabras, para aceptar lo que el
+// reconocimiento de voz oye mal (p. ej. "archibo" por "archivo").
+function distancia(a, b) {
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
 }
 
 function submit(value) {
@@ -447,7 +463,10 @@ function submit(value) {
   // directo; si vino por voz, la persona pulsa Enter en el botón.
   const plain = value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
     .replace(/\s+/g, " ").trim();
-  if (mode === "command" && /^(sube|subir|carga|cargar) (un |el )?(archivo|documento)$/.test(plain)) {
+  // "Sube un archivo" con errores de voz: el sustantivo se acepta si se
+  // parece a "archivo" o "documento" (p. ej. "archibo", "documeto").
+  const subir = /^(sube|subir|carga|cargar) (?:un |el )?([a-z]+)$/.exec(plain);
+  if (mode === "command" && subir && (distancia(subir[2], "archivo") <= 2 || distancia(subir[2], "documento") <= 2)) {
     transcript.value = "";
     uploadButton.focus();
     fileInput.click();
