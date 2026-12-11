@@ -50,7 +50,7 @@ Operaciones (campo op):
   usa la celda justo debajo del rango (o a la derecha si el rango es una fila).
 - add_chart {sheet, type, data, title, anchor}: gráfica. type: "bar" (barras/columnas), "line" (líneas), "pie" (circular/pastel).
   data: rango con la columna de categorías a la izquierda y la fila de encabezados arriba, por ejemplo "A1:B4".
-  pie solo con una columna de números (rango de 2 columnas). anchor: celda libre a la derecha de la tabla. title: texto o null.
+  pie solo con una columna de números (rango de 2 columnas). anchor: en la fila 2, dejando una columna vacía a la derecha de la tabla (tabla en A:B → anchor "D2"). title: texto o null.
 - build_report: compara ventas contra presupuesto por sucursal. SOLO si existen las hojas Ventas y Presupuesto.
 - explain_result {branch}: explica de dónde sale la desviación de una sucursal y dice su valor (solo en el libro de ventas).
   branch = nombre exacto de la sucursal, o null para todas.
@@ -161,6 +161,9 @@ def _to_contract(data, workbook):
             raise ValueError(f"hoja inexistente {args['sheet']}")
         if op == "export" and args["format"] not in ("xlsx", "docx"):
             raise ValueError(f"formato {args['format']}")
+        value = args.get("value")
+        if op == "set_cell" and isinstance(value, str) and value[:1].islower():
+            args["value"] = value[0].upper() + value[1:]  # "tornillos" → "Tornillos" (el modelo no siempre lo hace)
         for key in ("cell", "anchor", "data"):
             if key in args:
                 args[key] = str(args[key]).upper().replace(" ", "")

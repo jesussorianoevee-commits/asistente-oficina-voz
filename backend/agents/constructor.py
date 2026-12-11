@@ -56,6 +56,12 @@ def add_chart(book, sheet, kind, data, title, anchor):
     if kind == "pie" and len(rows[0]) != 2:
         raise CommandError("INVALID_OPERATION", "Una gráfica circular usa una sola columna de números. Dime cuál columna quieres.")
     values = book.sheets[sheet]
+    first = int(rows[0][0][len(rows[0][0].rstrip("0123456789")):])
+    if first > 1 and any(type(values.get(cell)) in (int, float) for cell in rows[0][1:]):
+        # Rango sin encabezados ("A2:B6"): incluye la fila de arriba, si no el primer dato se vuelve título.
+        start, end = data.split(":")
+        data = f"{start.rstrip('0123456789')}{first - 1}:{end}"
+        rows = cells_in(data)
     if not any(type(values.get(cell)) in (int, float) for row in rows[1:] for cell in row[1:]):
         raise CommandError("INVALID_OPERATION", "Ese rango no tiene números para graficar.")
     if len(book.charts) >= 10:
@@ -226,4 +232,14 @@ def execute(book, history, operations):
             raise CommandError("INVALID_OPERATION", "Esa operación no está disponible.")
     if not undo:
         recalc(candidate)
+        # Totales que cambiaron por un dato nuevo: la voz los dice ("Resultado de B5: 200").
+        summary = candidate.report[2] if candidate.report else None
+        said = {(row["sheet"], row["cell"]) for row in results}
+        for sheet, formulas in book.formulas.items():
+            for cell, formula in formulas.items():
+                new = candidate.sheets.get(sheet, {}).get(cell)
+                if (sheet != summary and (sheet, cell) not in said
+                        and candidate.formulas.get(sheet, {}).get(cell) == formula
+                        and new != book.sheets.get(sheet, {}).get(cell)):
+                    results.append({"label": f"Resultado de {cell}", "sheet": sheet, "cell": cell, "value": new})
     return candidate, results, exports, narration, undo
