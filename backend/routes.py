@@ -3,15 +3,18 @@ from pathlib import Path
 
 from flask import Blueprint, abort, jsonify, request, send_file, send_from_directory
 
+from .services.cuentas import Accounts
 from .services.memoria import error_response, Memory
 
 COOKIE = "oficina_session"
+USER_COOKIE = "oficina_user"
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 
 
 def make_routes():
     routes = Blueprint("oficina", __name__)
     memory = Memory()
+    accounts = Accounts()
 
     @routes.get("/")
     def index():
@@ -36,6 +39,57 @@ def make_routes():
     @routes.post("/api/commands")
     def command():
         body, status = memory.command(request.get_json(silent=True), request.cookies.get(COOKIE))
+        user = request.cookies.get(USER_COOKIE)
+        for artifact in body.get("artifacts", []) if status == 200 and user else []:
+            saved = memory.download(request.cookies.get(COOKIE), artifact["file_id"])
+            if saved:
+                accounts.save_file(user, *saved)
+        return jsonify(body), status
+
+    @routes.post("/api/account")
+    def account_enter():
+        user = request.cookies.get(USER_COOKIE)
+        found = accounts.get(user)
+        response = jsonify(schema_version=1, mode=found["mode"] if found else None, returning=bool(found))
+        if not found:
+            token = accounts.create()
+            if token is None:
+                return jsonify(error={"message": "Las cuentas de la demostración alcanzaron su límite."}), 429
+            response.set_cookie(USER_COOKIE, token, httponly=True, samesite="Strict",
+                                secure=request.is_secure, max_age=60 * 60 * 24 * 365)
+        return response
+
+    @routes.put("/api/account")
+    def account_mode():
+        body = request.get_json(silent=True)
+        mode = body.get("mode") if isinstance(body, dict) else None
+        if mode not in ("visual", "voz"):
+            return jsonify(error={"message": "Indica mode: visual o voz."}), 400
+        if not accounts.set_mode(request.cookies.get(USER_COOKIE), mode):
+            return jsonify(error={"message": "Primero entra a tu cuenta."}), 404
+        return jsonify(schema_version=1, mode=mode)
+
+    @routes.get("/api/account/files")
+    def account_files():
+        user = request.cookies.get(USER_COOKIE)
+        if not accounts.get(user):
+            abort(404)
+        return jsonify(schema_version=1, files=[
+            {**f, "download_url": f"/api/account/files/{f['id']}"} for f in accounts.files(user)])
+
+    @routes.get("/api/account/files/<file_id>")
+    def account_file(file_id):
+        saved = accounts.file(request.cookies.get(USER_COOKIE), file_id)
+        if saved is None:
+            abort(404)
+        return send_file(BytesIO(saved[1]), as_attachment=True, download_name=saved[0])
+
+    @routes.post("/api/account/files/<file_id>/open")
+    def account_open(file_id):
+        saved = accounts.file(request.cookies.get(USER_COOKIE), file_id)
+        if saved is None:
+            abort(404)
+        body, status = memory.upload(request.cookies.get(COOKIE), *saved)
         return jsonify(body), status
 
     @routes.post("/api/upload")

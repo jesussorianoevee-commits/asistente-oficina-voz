@@ -8,6 +8,16 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
+  <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-text" hidden>
+    <div id="welcome-box">
+      <h1 id="welcome-title">Bienvenido a Oficina por voz</h1>
+      <p id="welcome-text">Es gratis y no necesitas registrarte. ¿Tienes alguna discapacidad visual? Responde «sí» o «no» en voz alta, o elige un botón.</p>
+      <div id="welcome-buttons">
+        <button id="welcome-visual" type="button">Sí, tengo discapacidad visual</button>
+        <button id="welcome-voz" type="button">No, solo quiero usar comandos de voz</button>
+      </div>
+    </div>
+  </div>
   <div id="app">
     <header id="toolbar" aria-label="Barra de herramientas">
       <span id="app-title">Oficina por voz</span>
@@ -18,6 +28,7 @@
       <label class="toggle"><input id="narration" type="checkbox" checked> Leer en voz alta</label>
       <button id="upload-button" type="button" disabled>Subir archivo</button>
       <input id="file-input" class="visually-hidden" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Elegir un archivo de Excel para subir">
+      <button id="change-mode" type="button">Cambiar modo</button>
       <ul id="artifacts" aria-label="Archivos para descargar"></ul>
     </header>
     <form id="command" aria-label="Solicitar un trabajo">

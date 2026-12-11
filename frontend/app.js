@@ -21,6 +21,7 @@ let voiceDetected = false;
 let book;
 let shownSheet;
 let changed = new Set();
+let autoMic = false;
 
 const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
   String.fromCharCode(65 + ((n - 1) % 26));
@@ -172,6 +173,11 @@ async function refreshBook(changes = []) {
     const reply = await fetch("/api/workbook", { credentials: "same-origin" });
     if (!reply.ok) return;
     book = await reply.json();
+    // Tras subir o abrir un archivo la revisión cambia fuera de /api/commands: sin esto el siguiente comando da conflicto.
+    if (session && Number.isSafeInteger(book.revision)) {
+      session.revision = book.revision;
+      showRevision();
+    }
     changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
     // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
     const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
@@ -454,6 +460,17 @@ function submit(value) {
     announce("Elige el archivo de Excel. Si el diálogo no se abrió, pulsa Enter en Subir archivo.");
     return;
   }
+  if (mode === "command" && /^(mis archivos|archivos guardados)$/.test(plain)) {
+    transcript.value = "";
+    void myFiles();
+    return;
+  }
+  const opened = mode === "command" && /^abre (?:mi )?archivo (\d+)$/.exec(plain);
+  if (opened) {
+    transcript.value = "";
+    void openMyFile(Number(opened[1]));
+    return;
+  }
   const download = /^descarga(?:r)? (?:el )?(?:último )?(excel|word)[.!]?$/i.exec(value.trim());
   if (mode === "command" && download) {
     const format = download[1].toLowerCase() === "excel" ? "xlsx" : "docx";
@@ -474,6 +491,53 @@ function submit(value) {
     transcript: value,
   };
   void send();
+}
+
+let myList = [];
+async function myFiles() {
+  let message;
+  try {
+    const reply = await fetch("/api/account/files", { credentials: "same-origin" });
+    myList = reply.ok ? (await reply.json()).files : [];
+    message = myList.length
+      ? `Tienes ${myList.length} ${myList.length === 1 ? "archivo guardado" : "archivos guardados"}: ` +
+        myList.map((f, i) => `${i + 1}, ${f.filename}`).join("; ") + ". Di «abre archivo» y el número."
+      : "Todavía no tienes archivos guardados. Exporta uno y quedará aquí.";
+  } catch {
+    message = "No pude consultar tus archivos.";
+  }
+  announce(message);
+}
+
+async function openMyFile(number) {
+  const file = myList[number - 1];
+  if (!file) {
+    announce("Primero di «mis archivos» y elige un número de la lista.");
+    return;
+  }
+  if (!/\.xlsx$/i.test(file.filename)) {
+    announce("Ese archivo no es de Excel; solo puedo abrir los de Excel. Puedes descargarlo.");
+    return;
+  }
+  busy = true;
+  updateControls();
+  let message;
+  try {
+    const reply = await fetch(`/api/account/files/${file.id}/open`, { method: "POST", credentials: "same-origin" });
+    const body = await reply.json().catch(() => null);
+    if (reply.ok) {
+      message = body.speech;
+      await refreshBook();
+    } else {
+      message = body?.error?.message || "No pude abrir ese archivo.";
+    }
+  } catch {
+    message = "No pude abrir ese archivo.";
+  } finally {
+    busy = false;
+    updateControls();
+    announce(message);
+  }
 }
 
 sessionForm.addEventListener("submit", async (event) => {
@@ -517,6 +581,8 @@ sessionForm.addEventListener("submit", async (event) => {
   } finally {
     busy = false;
     showRevision();
+    if (autoMic && session) handsFree = Boolean(recognition);
+    autoMic = false;
     updateControls();
     announce(message);
     const target = session ? (recognition ? microphone : transcript) : byId("start-session");
@@ -565,12 +631,12 @@ fileInput.addEventListener("change", async () => {
       message = "La subida todavía no está lista en el servidor.";
     } else if (!reply.ok) {
       const error = await reply.json().catch(() => null);
-      message = error?.message || "No se pudo subir el archivo. Inténtalo de nuevo.";
+      message = error?.error?.message || "No se pudo subir el archivo. Inténtalo de nuevo.";
     } else {
       const summary = await reply.json();
       const sheets = Array.isArray(summary.sheets) ? summary.sheets : [];
       const rows = Number.isSafeInteger(summary.rows) ? summary.rows : null;
-      message = `Subí ${summary.filename || file.name}` +
+      message = summary.speech ? `${summary.speech} Ya puedes pedir que te lo lea o editarlo por voz.` : `Subí ${summary.filename || file.name}` +
         (sheets.length ? `: ${sheets.length} ${sheets.length === 1 ? "hoja" : "hojas"} (${sheets.join(", ")})` : "") +
         (rows !== null ? `, ${rows} filas` : "") +
         ". Ya puedes pedir que te lo lea o editarlo por voz.";
@@ -591,6 +657,11 @@ if (recognition) {
     byId("voice-status").textContent = "Escuchando.";
   };
   recognition.onresult = (event) => {
+    if (welcomeOpen) {
+      voiceDetected = true;
+      answerWelcome(event.results[event.resultIndex][0].transcript);
+      return;
+    }
     if (!handsFree || busy || pending) return;
     voiceDetected = true;
     transcript.value = event.results[event.resultIndex][0].transcript;
@@ -632,6 +703,88 @@ if (recognition) {
 }
 
 if (!synthesis) byId("narration").disabled = true;
+
+// --- Cuenta gratuita sin registro y saludo inicial -------------------------
+const welcome = byId("welcome");
+const WELCOME = "Bienvenido a Oficina por voz. Es gratis y no necesitas registrarte. " +
+  "¿Tienes alguna discapacidad visual? Responde sí o no en voz alta, o elige un botón.";
+let welcomeOpen = false;
+let accountMode = null;
+const plainText = (text) => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
+  .replace(/\s+/g, " ").trim();
+
+function openWelcome() {
+  welcomeOpen = true;
+  welcome.hidden = false;
+  byId("welcome-visual").focus();
+  handsFree = Boolean(recognition);
+  if (synthesis) byId("narration").checked = true;
+  announce(WELCOME);
+}
+
+function answerWelcome(text) {
+  const said = plainText(text);
+  if (/no veo|ciego|ciega|debil visual|baja vision|discapacidad visual|^si\b|^claro|tengo/.test(said) && !/^no tengo/.test(said)) {
+    chooseMode("visual");
+  } else if (/^no\b|solo|comando|^voz/.test(said)) {
+    chooseMode("voz");
+  } else {
+    announce("No te entendí. Di sí si tienes discapacidad visual, o no si solo quieres usar comandos de voz.");
+  }
+}
+
+async function chooseMode(mode) {
+  if (!welcomeOpen) return;
+  welcomeOpen = false;
+  welcome.hidden = true;
+  if (recognition) stopVoice("Micrófono pausado.");
+  if (synthesis) synthesis.cancel();
+  accountMode = mode;
+  fetch("/api/account", {
+    method: "PUT", credentials: "same-origin",
+    headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify({ mode }),
+  }).catch(() => {});
+  applyMode(mode);
+  if (!session) {
+    autoMic = true;
+    sessionForm.requestSubmit(byId("start-blank"));
+  }
+}
+
+function applyMode(mode) {
+  // visual: todo se lee en voz alta; voz: la persona ve la pantalla, solo se lee lo que ella pide.
+  byId("narration").checked = mode === "visual" && Boolean(synthesis);
+}
+
+async function enterAccount() {
+  try {
+    const reply = await fetch("/api/account", { method: "POST", credentials: "same-origin" });
+    if (!reply.ok) throw new Error();
+    const { mode } = await reply.json();
+    accountMode = mode;
+    if (mode) {
+      applyMode(mode);
+      byId("status").textContent = "Bienvenido de nuevo. Elige la demo o una hoja en blanco, o di «mis archivos» después de iniciar.";
+    } else {
+      openWelcome();
+    }
+  } catch {
+    byId("status").textContent = "No se pudo abrir tu cuenta. Puedes usar la aplicación sin ella.";
+  }
+}
+
+byId("welcome-visual").addEventListener("click", () => chooseMode("visual"));
+byId("welcome-voz").addEventListener("click", () => chooseMode("voz"));
+byId("change-mode").addEventListener("click", openWelcome);
+// Los navegadores no dejan hablar sin un gesto: el primer toque o tecla repite el saludo.
+if (synthesis) {
+  const retrySpeech = () => {
+    if (welcomeOpen && !synthesis.speaking && !listening) announce(WELCOME);
+  };
+  addEventListener("pointerdown", retrySpeech, { once: true });
+  addEventListener("keydown", retrySpeech, { once: true });
+}
+void enterAccount();
 
 // Escape calla la lectura en curso (el micrófono vuelve a escuchar).
 document.addEventListener("keydown", (event) => {

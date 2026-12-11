@@ -91,7 +91,7 @@ Interfaz como Excel (PR #20).
 - Interfaz como Excel: HECHA, fusionada (PR #20) y publicada.
 - Subir documento por voz: ESPEC LISTA, por construir (Claude backend,
   Muse frontend).
-- Cuentas de usuario con login por voz (Claude): PENDIENTE, no ha llegado.
+- Cuentas de usuario (Claude): HECHO, gratis y sin registro (decisión de Humberto 11 dic): cookie + SQLite, saludo por voz que pregunta por discapacidad visual, archivos por cuenta. Contrato decisión 24.
 - Probar el micrófono y el lector de pantalla en persona.
 - Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
 - Grabar el video (guion en docs/demo.md) y guardar entrega preliminar.
@@ -106,7 +106,7 @@ Interfaz como Excel (PR #20).
    HECHO (PR #12, #13, #14, #15, #17).
 3. **Interfaz como Excel (11 dic ~11:03).** HECHA, fusionada (PR #20) y
    publicada.
-4. **Cuentas de usuario (11 dic ~11:10).** Asignado a Claude; PENDIENTE.
+4. **Cuentas de usuario (11 dic ~11:10).** HECHO por Claude: sin correo ni contraseña, por decisión de Humberto.
 5. **Subir documento por voz (11 dic ~12:22).** Espec en
    `docs/subir-documento-por-voz.md`; reparto propuesto: Claude backend,
    Muse frontend.
