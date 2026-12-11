@@ -16,6 +16,170 @@ let handsFree = false;
 let listening = false;
 let speaking = false;
 let voiceDetected = false;
+let book;
+let shownSheet;
+let changed = new Set();
+
+const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
+  String.fromCharCode(65 + ((n - 1) % 26));
+const columnNumber = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+
+function sheetStyles(name) {
+  const styles = {};
+  for (const { sheet, range, format } of book.formats || []) {
+    if (sheet !== name) continue;
+    const [start, end = start] = range.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+    for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) {
+      for (let r = Number(start[2]); r <= Number(end[2]); r++) {
+        const ref = columnName(c) + r;
+        styles[ref] = { ...styles[ref], [format === "bold" ? "bold" : "number"]: format };
+      }
+    }
+  }
+  return styles;
+}
+
+function drawBook() {
+  byId("book").hidden = !book;
+  const ref = byId("cell-ref");
+  if (ref) ref.textContent = book ? book.active.cell : "A1";
+  if (!book) return;
+  byId("sheet-tabs").replaceChildren(...Object.keys(book.sheets).map((name) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.textContent = name;
+    tab.setAttribute("aria-pressed", String(name === shownSheet));
+    tab.addEventListener("click", () => { shownSheet = name; drawBook(); });
+    return tab;
+  }));
+  const cells = book.sheets[shownSheet] || {};
+  const formulas = book.formulas[shownSheet] || {};
+  const styles = sheetStyles(shownSheet);
+  let cols = 4, rows = 5;
+  for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
+    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    cols = Math.max(cols, columnNumber(letters));
+    rows = Math.max(rows, Number(row));
+  }
+  const head = document.createElement("tr");
+  head.append(document.createElement("td"));
+  for (let c = 1; c <= cols; c++) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = columnName(c);
+    head.append(th);
+  }
+  const body = [head];
+  for (let r = 1; r <= rows; r++) {
+    const tr = document.createElement("tr");
+    // Igual que en el Excel exportado: solo la fila de totales va en negritas.
+    const totalRow = r > 1 && Object.entries(cells).some(([ref, v]) => ref.replace(/^[A-Z]+/, "") == r && /^total/i.test(String(v).trim()));
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = r;
+    tr.append(th);
+    for (let c = 1; c <= cols; c++) {
+      const ref = columnName(c) + r;
+      const td = document.createElement("td");
+      const value = cells[ref];
+      td.textContent = showValue(value, styles[ref]?.number);
+      if (typeof value === "number") td.className = "num";
+      if (styles[ref]?.bold || (totalRow && value != null)) td.classList.add("bold");
+      if (formulas[ref]) td.title = formulas[ref];
+      if (changed.has(`${shownSheet}!${ref}`)) td.classList.add("changed");
+      if (book.active.sheet === shownSheet && book.active.cell === ref) td.classList.add("active");
+      tr.append(td);
+    }
+    body.push(tr);
+  }
+  byId("grid").replaceChildren(...body);
+  byId("charts").replaceChildren(...(book.charts || []).filter((c) => c.sheet === shownSheet)
+    .map((spec) => drawChart(spec, cells)));
+}
+
+const CHART_NAMES = { bar: "de barras", line: "de líneas", pie: "circular" };
+const COLORS = ["#145044", "#c2611a", "#4a78b5", "#8a5a9e", "#b0912a"];
+
+function drawChart(spec, cells) {
+  // Vista previa sencilla en SVG; el archivo de Excel lleva la gráfica real de openpyxl.
+  const [start, end] = spec.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+  const cols = [], rows = [];
+  for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
+  for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
+  // Sin renglón de encabezados (el primero ya trae números): todos los renglones son datos.
+  const header = !cols.slice(1).some((c) => typeof cells[c + rows[0]] === "number");
+  const dataRows = header ? rows.slice(1) : rows;
+  const labels = dataRows.map((r) => String(cells[cols[0] + r] ?? ""));
+  const series = cols.slice(1).map((c) => ({
+    name: header ? String(cells[c + rows[0]] ?? c) : c,
+    values: dataRows.map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+  }));
+  const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`);
+  const el = (tag, attrs, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    svg.append(node);
+  };
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  if (spec.type === "pie") {
+    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    let angle = -Math.PI / 2;
+    series[0].values.forEach((v, i) => {
+      const next = angle + (Math.max(0, v) / total) * 2 * Math.PI;
+      const p = (a) => `${W / 2 + 90 * Math.cos(a)} ${H / 2 + 90 * Math.sin(a)}`;
+      el("path", { d: `M${W / 2} ${H / 2} L${p(angle)} A90 90 0 ${next - angle > Math.PI ? 1 : 0} 1 ${p(next)} Z`, fill: COLORS[i % COLORS.length] });
+      el("text", { x: W - 10, y: 20 + i * 18, "text-anchor": "end", fill: COLORS[i % COLORS.length] }, `${labels[i]}: ${v}`);
+      angle = next;
+    });
+  } else {
+    const step = (W - 2 * pad) / Math.max(1, labels.length);
+    const y = (v) => H - pad - (v / max) * (H - 2 * pad);
+    el("line", { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: "#60796d" });
+    series.forEach((s, k) => {
+      if (spec.type === "bar") {
+        const w = (step * 0.7) / series.length;
+        s.values.forEach((v, i) => el("rect", { x: pad + i * step + step * 0.15 + k * w, y: y(v), width: w, height: H - pad - y(v), fill: COLORS[k % COLORS.length] }));
+      } else {
+        el("polyline", { points: s.values.map((v, i) => `${pad + i * step + step / 2},${y(v)}`).join(" "), fill: "none", stroke: COLORS[k % COLORS.length], "stroke-width": 3 });
+      }
+    });
+    labels.forEach((label, i) => el("text", { x: pad + i * step + step / 2, y: H - pad + 16, "text-anchor": "middle" }, label));
+  }
+  el("text", { x: W / 2, y: H + 22, "text-anchor": "middle", "font-weight": 650 },
+    spec.title || `Gráfica ${CHART_NAMES[spec.type]}`);
+  const figure = document.createElement("figure");
+  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
+  figure.append(svg);
+  return figure;
+}
+
+const NUMBER = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+function showValue(value, format) {
+  if (typeof value !== "number") return value ?? "";
+  if (format === "currency") return value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+  if (format === "percent") return value.toLocaleString("es-MX", { style: "percent", maximumFractionDigits: 1 });
+  if (format === "number") return value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return NUMBER.format(value);
+}
+
+async function refreshBook(changes = []) {
+  try {
+    const reply = await fetch("/api/workbook", { credentials: "same-origin" });
+    if (!reply.ok) return;
+    book = await reply.json();
+    changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
+    // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
+    const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
+    if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
+    if (!(shownSheet in book.sheets)) shownSheet = Object.keys(book.sheets)[0];
+    drawBook();
+  } catch {
+    // La vista es solo apoyo visual; la voz ya dio el resultado.
+  }
+}
 
 function updateControls() {
   byId("controls").disabled = !session;
@@ -24,6 +188,12 @@ function updateControls() {
   retry.hidden = !pending || busy;
   for (const control of sessionForm.elements) control.disabled = busy;
   microphone.setAttribute("aria-pressed", String(handsFree));
+}
+
+function showRevision() {
+  const revision = byId("revision");
+  revision.hidden = !session;
+  revision.textContent = session ? `Revisión del libro: ${session.revision}` : "";
 }
 
 function listen() {
@@ -44,7 +214,10 @@ function stopVoice(message) {
   updateControls();
 }
 
+let lastMessage = "";
+let rate = 1;
 function announce(message) {
+  if (message) lastMessage = message;
   byId("status").textContent = message;
   if (!synthesis || !byId("narration").checked || !message) {
     listen();
@@ -54,6 +227,7 @@ function announce(message) {
   if (listening) recognition.abort();
   const utterance = new SpeechSynthesisUtterance(message);
   utterance.lang = "es-MX";
+  utterance.rate = rate;
   utterance.onend = utterance.onerror = () => {
     speaking = false;
     listen();
@@ -78,12 +252,16 @@ function addArtifact(artifact) {
 
 function showResult(response) {
   session.revision = response.revision;
-  byId("revision").value = response.revision;
+  showRevision();
   const { active, changes, results, artifacts, speech, status, question, error } = response;
   byId("active").textContent = active ? `Celda activa: ${active.sheet}, ${active.cell}` : "";
   const rows = [
-    ...changes.map(({ sheet, cell, before, after }) =>
-      `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
+    ...changes.map(({ sheet, cell, before, after, chart, sheet_change, format }) => format
+      ? `${sheet}, ${format.range}: formato ${{ currency: "moneda", percent: "porcentaje", number: "número", bold: "negritas" }[format.format]}`
+      : sheet_change
+      ? `Hoja ${sheet} ${sheet_change === "added" ? "creada" : "quitada"}`
+      : chart ? `${sheet}, ${cell}: gráfica ${CHART_NAMES[chart.type]} de ${chart.data}`
+      : `${sheet}, ${cell}: ${before ?? "vacío"} → ${after ?? "vacío"}`),
     ...results.map(({ label, sheet, cell, value }) =>
       `${label}: ${value} (${sheet}, ${cell})`),
   ];
@@ -93,6 +271,7 @@ function showResult(response) {
     return item;
   }));
   artifacts.forEach(addArtifact);
+  void refreshBook(changes);
   const message = status === "needs_clarification" ? question :
     status === "error" ? (speech || error?.message) : speech;
   const fallback = rows.join(". ") || "Solicitud procesada.";
@@ -135,9 +314,128 @@ async function send() {
   }
 }
 
+// Lectura por voz para quien no ve la pantalla: se resuelve aquí, al instante y sin gastar el modelo.
+const WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20 };
+const HELP = "Puedes pedir trabajos como «Haz una tabla de ventas con Vendedor y Monto», «Suma la columna B» o «Exporta a Excel». " +
+  "Para escuchar el libro di: «Dónde estoy», «Qué hojas hay», «Léeme la celda B3», «Léeme la fila 2», «Léeme la columna C», " +
+  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido» y «Pausa el micrófono».";
+
+function spoken(sheet, ref) {
+  const value = book.sheets[sheet]?.[ref];
+  if (value === undefined || value === null || value === "") return "vacía";
+  if (typeof value !== "number") return String(value);
+  const format = sheetStyles(sheet)[ref]?.number;
+  if (format === "currency") return `${NUMBER.format(value)} pesos`;
+  return showValue(value, format);
+}
+
+function extent(sheet) {
+  let cols = 0, rows = 0;
+  for (const ref of Object.keys(book.sheets[sheet] || {})) {
+    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    cols = Math.max(cols, columnNumber(letters));
+    rows = Math.max(rows, Number(row));
+  }
+  return { cols, rows };
+}
+
+function readRow(sheet, r) {
+  const { cols } = extent(sheet);
+  const cells = book.sheets[sheet] || {};
+  const parts = [];
+  for (let c = 1; c <= cols; c++) {
+    const ref = columnName(c) + r;
+    if (cells[ref] === undefined || cells[ref] === null || cells[ref] === "") continue;
+    const title = r > 1 ? cells[columnName(c) + 1] : undefined;
+    parts.push(title !== undefined && typeof title === "string" ? `${title}: ${spoken(sheet, ref)}` : spoken(sheet, ref));
+  }
+  return parts.length ? `Fila ${r}: ${parts.join(", ")}.` : `La fila ${r} está vacía.`;
+}
+
+function readAloud(text) {
+  const plain = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
+    .replace(/\s+/g, " ").trim();
+  const number = (word) => (/^\d+$/.test(word) ? Number(word) : WORDS[word]);
+  if (/^(repite|repitelo|repitemelo|otra vez|que dijiste)$/.test(plain)) return lastMessage || "Todavía no he dicho nada.";
+  if (/^(ayuda|que puedo decir|que puedo hacer)$/.test(plain)) return HELP;
+  if (/^(mas lento|habla mas lento)$/.test(plain)) { rate = Math.max(0.6, rate - 0.2); return "Hablo más lento."; }
+  if (/^(mas rapido|habla mas rapido)$/.test(plain)) { rate = Math.min(1.8, rate + 0.2); return "Hablo más rápido."; }
+  if (!/^(donde estoy|que hojas hay|cuantas hojas hay|lee|leeme|dime|que hay)\b/.test(plain)) return null;
+  if (!book) return "Primero inicia una sesión.";
+  // "... de la hoja Resumen" / "... en Resumen": si no, la hoja que se está mostrando.
+  const names = Object.keys(book.sheets);
+  const flat = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\s]/g, "");
+  const sheet = names.find((name) => flat(plain).includes(flat(name))) || shownSheet || book.active.sheet;
+  if (/^(que hojas hay|cuantas hojas hay)$/.test(plain)) {
+    return `El libro tiene ${names.length} ${names.length === 1 ? "hoja" : "hojas"}: ${names.join(", ")}.`;
+  }
+  if (plain === "donde estoy") {
+    const { sheet: at, cell } = book.active;
+    return `Estás en la hoja ${at}, celda ${cell}, que tiene ${spoken(at, cell)}.`;
+  }
+  let match = /\bcelda ([a-z]{1,2}) ?(\d+|[a-z]+)\b/.exec(plain);
+  if (match && number(match[2])) {
+    const ref = match[1].toUpperCase() + number(match[2]);
+    const formula = book.formulas[sheet]?.[ref];
+    return `${sheet}, ${ref}: ${spoken(sheet, ref)}.` + (formula ? ` Es la fórmula ${formula}.` : "");
+  }
+  match = /\b(fila|renglon) (\d+|[a-z]+)\b/.exec(plain);
+  if (match && number(match[2])) return readRow(sheet, number(match[2]));
+  match = /\bcolumna (?:de |del )?(?:la |el |los |las )?(.+)$/.exec(plain);
+  if (match) {
+    // Por título ("columna de ventas") o por letra ("columna C").
+    const { cols } = extent(sheet);
+    let letters = null;
+    for (let c = 1; c <= cols && !letters; c++) {
+      const title = book.sheets[sheet]?.[columnName(c) + 1];
+      if (typeof title === "string" && flat(match[1]).startsWith(flat(title))) letters = columnName(c);
+    }
+    letters ||= /^([a-z]{1,2})\b/.test(match[1]) ? /^([a-z]{1,2})\b/.exec(match[1])[1].toUpperCase() : null;
+    if (!letters) return null;
+    const { rows } = extent(sheet);
+    const values = [];
+    for (let r = 1; r <= rows; r++) {
+      const v = book.sheets[sheet]?.[letters + r];
+      if (v !== undefined && v !== null && v !== "") values.push(spoken(sheet, letters + r));
+    }
+    return values.length ? `Columna ${letters} de ${sheet}: ${values.join(", ")}.` : `La columna ${letters} está vacía.`;
+  }
+  if (/\b(grafica|graficas)\b/.test(plain)) {
+    const charts = book.charts.filter((chart) => chart.sheet === sheet);
+    if (!charts.length) return `La hoja ${sheet} no tiene gráficas.`;
+    return charts.map((chart) => {
+      const [start, end] = chart.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+      const parts = [];
+      for (let r = Number(start[2]); r <= Number(end[2]); r++) {
+        const label = book.sheets[sheet]?.[start[1] + r];
+        const value = book.sheets[sheet]?.[end[1] + r];
+        if (typeof value === "number") parts.push(`${label ?? `fila ${r}`}: ${spoken(sheet, end[1] + r)}`);
+      }
+      return `Gráfica ${CHART_NAMES[chart.type]}${chart.title ? `, ${chart.title}` : ""}. ${parts.join(", ")}.`;
+    }).join(" ");
+  }
+  if (/^(lee|leeme)\b/.test(plain) && /\b(tabla|hoja|todo)\b/.test(plain)) {
+    const { rows } = extent(sheet);
+    if (!rows) return `La hoja ${sheet} está vacía.`;
+    const limit = Math.min(rows, 15);
+    const lines = [];
+    for (let r = 1; r <= limit; r++) lines.push(readRow(sheet, r));
+    return `Hoja ${sheet}, ${rows} ${rows === 1 ? "fila" : "filas"}. ` + lines.join(" ") +
+      (rows > limit ? ` Hay ${rows - limit} filas más; pide una fila para escucharla.` : "");
+  }
+  return null;
+}
+
 function submit(value) {
   if (!session || busy || pending || !value.trim()) return;
   const mode = byId("mode").value;
+  const reading = mode === "command" ? readAloud(value) : null;
+  if (reading) {
+    transcript.value = "";
+    announce(reading);
+    return;
+  }
   const download = /^descarga(?:r)? (?:el )?(?:último )?(excel|word)[.!]?$/i.exec(value.trim());
   if (mode === "command" && download) {
     const format = download[1].toLowerCase() === "excel" ? "xlsx" : "docx";
@@ -160,24 +458,52 @@ function submit(value) {
   void send();
 }
 
-sessionForm.addEventListener("submit", (event) => {
+sessionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const id = byId("session-id").value.trim();
-  const revision = byId("revision").valueAsNumber;
-  if (!id || !Number.isSafeInteger(revision) || revision < 0) return;
-  if (pending && id === session.id) {
-    announce("Reintenta la solicitud pendiente antes de volver a conectar esta sesión.");
-    return;
-  }
+  const demo = event.submitter?.value !== "blank";
+  if (busy) return;
+  busy = true;
   if (recognition) stopVoice("Micrófono pausado.");
-  session = { id, revision };
+  session = null;
   pending = null;
   files.clear();
   transcript.value = "";
+  byId("mode").value = "command";
   for (const id of ["active", "details", "artifacts"]) byId(id).replaceChildren();
+  book = null;
+  drawBook();
+  showRevision();
   updateControls();
-  announce(`Sesión configurada en la revisión ${revision}.`);
-  (recognition ? microphone : transcript).focus();
+  byId("status").textContent = "Abriendo la sesión con datos de ejemplo.";
+  let message;
+  try {
+    const reply = await fetch("/api/sessions", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ demo }),
+    });
+    if (!reply.ok) throw new Error("No se pudo iniciar la sesión");
+    const { schema_version, session_id, revision } = await reply.json();
+    if (schema_version !== 1 || typeof session_id !== "string" || !session_id.trim() ||
+        !Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error("Respuesta de sesión inválida");
+    }
+    session = { id: session_id, revision };
+    message = demo
+      ? `Demo de ventas abierta, con las hojas Ventas y Presupuesto. Revisión ${revision}.`
+      : "Hoja en blanco lista. Estás en Hoja1, celda A1. Dicta tu tabla.";
+    void refreshBook();
+  } catch {
+    message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
+  } finally {
+    busy = false;
+    showRevision();
+    updateControls();
+    announce(message);
+    const target = session ? (recognition ? microphone : transcript) : byId("start-session");
+    target.focus();
+  }
 });
 
 commandForm.addEventListener("submit", (event) => {
@@ -235,3 +561,8 @@ if (recognition) {
 }
 
 if (!synthesis) byId("narration").disabled = true;
+
+// Escape calla la lectura en curso (el micrófono vuelve a escuchar).
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && synthesis?.speaking) synthesis.cancel();
+});
