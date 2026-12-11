@@ -1,14 +1,16 @@
 # Estado del equipo — Asistente de oficina por voz (Deskathon 2026)
 
-Actualizado: viernes 11 dic 2026, ~12:25 CST. Dueño: Muse.
+Actualizado: viernes 11 dic 2026, ~13:47 CST. Dueño: Muse.
 Regla: cada PR actualiza su línea en esta tabla antes de fusionarse.
 Formato de actualización: estado · rama/commit · qué probé y resultado ·
 bloqueo o decisión pendiente · siguiente acción y dueño.
 
-Verificación de Muse del 11 dic ~12:20 (Render, main 3c5371d0, PR #22):
-interfaz Excel en vivo, sesión en blanco 201, tabla dictada 6 celdas,
-=SUM(B2:B3) = 130. Ojo: la conexión se cortó dos veces al verificar
-(instancia gratuita recién desplegada); calentar el servicio antes de grabar.
+Verificación de Muse del 11 dic ~13:45 (Render, main 783b005):
+subida completa de punta a punta con un Excel real (ver abajo). Lección del
+día: un despliegue puede decir Live y servir código viejo — verificar siempre
+el contenido servido (tamaño de app.js), no solo el estado del deploy.
+Ojo: Groq se satura a ratos (429) y la instancia gratuita corta conexiones;
+calentar el servicio antes de grabar.
 
 Rama principal: `main` desde el 11 dic ~11:55 (antes `ia/claude-contrato`).
 Las ramas nuevas salen de `main` y fusionan limpio. Los PR #16 y #10
@@ -28,9 +30,11 @@ cookie, cada quien ve solo sus archivos; sin copiar código). **Dueño: Claude**
 login por voz (la contraseña nunca se lee en voz alta), libros guardados por
 usuario en SQLite, memoria entre sesiones. **El flujo anónimo no se toca:**
 el video no depende de esto. Límite honesto: en Render gratis el SQLite se
-borra al redesplegar; para el producto real hace falta Postgres. **PENDIENTE:
-el trabajo no ha llegado al repo (sin PR ni rama, verificado 11 dic ~11:30).**
-Detalle en `plan-excel-por-voz.md`.
+borra al redesplegar; para el producto real hace falta Postgres.
+**HECHO (PR #28, Claude):** por decisión de Humberto (11 dic tarde) la cuenta
+es gratis y sin registro (sin correo ni contraseña): cookie + SQLite. Al
+entrar, saludo por voz que pregunta si hay discapacidad visual (voz o botón).
+Contrato decisión 24.
 
 ## Interfaz como Excel (11 dic ~11:03, decisión de Humberto)
 
@@ -45,43 +49,59 @@ narración, foco y aria se quedan. Detalle en `plan-excel-por-voz.md`.
 ## Subir un documento ya hecho por voz (11 dic ~12:22, decisión de Humberto)
 
 Una persona ciega debe poder subir un documento ya hecho a base de pura voz,
-que el asistente se lo dicte bien, y trabajar y editarlo. **No existe aún:**
-sin input de archivo en el frontend ni ruta de subida en el backend
-(verificado 12:22). Espec en `docs/subir-documento-por-voz.md`.
+que el asistente se lo dicte bien, y trabajar y editarlo. **HECHO Y
+VERIFICADO EN VIVO 11 dic ~13:08 (main 783b005, PR #25 frontend de Muse +
+PR #26 backend de Claude):** botón «Subir archivo», comando de voz
+«Sube un archivo» (local, sin gastar el modelo), `POST /api/upload`
+(campo `file`, solo .xlsx máx 2 MB, importa hojas/valores/fórmulas),
+Narrador anuncia nombre, hojas, filas y encabezados. Prueba en vivo con un
+Excel real: hoja Ventas importada con fórmula =SUM(B2:B3) = 130; edición por
+voz «Cambia B2 a sesenta» (B2 50→60, B4 recalcula a 140); exportación
+verificada en el archivo descargado (fórmula y valor 140). Espec en
+`docs/subir-documento-por-voz.md`. Alcance hoy: `.xlsx`. Si sobra tiempo:
+`.docx` solo para dictarlo.
 
-- «Sube un archivo» abre el diálogo nativo (accesible con lector de
-  pantalla); la voz sola no puede elegir el archivo por seguridad del
-  navegador. Todo lo demás es por voz.
-- Backend: `POST /api/upload`, openpyxl lee el `.xlsx` (fórmulas
-  incluidas); Narrador anuncia nombre, hojas, tamaño y encabezados; los
-  comandos de lectura y edición que ya existen funcionan sobre el libro
-  importado.
-- Alcance hoy: `.xlsx`. Si sobra tiempo: `.docx` solo para dictarlo.
-- Reparto: Claude backend (ruta + importación + contrato), Muse frontend
-  (botón/input + comando de voz + anuncio). **Confirmado por Humberto
-  11 dic ~12:27: el frontend es de Muse.** Frontend HECHO (PR por abrir):
-  botón «Subir archivo» en la barra, comando de voz «Sube un archivo»
-  (local, sin gastar el modelo), subida a `POST /api/upload` con anuncio
-  del resumen; si el backend aún no tiene la ruta, anuncia que todavía no
-  está lista. Codex no está.
-- Video: se suma la escena de subir un archivo, escucharlo, corregir una
-  cifra por voz y descargar el editado.
+## Pruebas con clics reales y con errores de voz (11 dic ~13:41–13:45)
+
+**Botones con clics reales en la app en vivo (13:45):** funcionan Hoja en
+blanco, Demo de ventas, Enviar (comandos escritos), Subir archivo con un
+xlsx real, pestañas entre hojas y «Leer en voz alta» (en escritorio).
+**Micrófono: el botón responde pero la captura falló en los navegadores de
+prueba** («No se pudo usar el micrófono. Revisa permisos y conexión»): ese
+entorno no tiene micrófono; falta probarlo en persona en el teléfono/PC de
+Humberto con permiso de micrófono. En vista angosta el interruptor «Leer en
+voz alta» apareció deshabilitado en una corrida; en escritorio alterna bien.
+
+**Batería de errores vocales (13:45, sesión demo, 10 comandos con errores
+típicos de reconocimiento):** 7 de 10 bien — «siento diez» entendido como
+110, «zuma» como SUMA, repeticiones («Pon pon en B2 sesenta»), «grafica de
+varras» como gráfica de barras, frase incompleta y número dudoso
+(«sincuenta») piden aclaración en vez de adivinar. **2 fallos de frontend,
+ARREGLADOS por Muse (PR por abrir):** «Leme la tabla» no activaba la lectura
+(ahora «leme» se acepta como «léeme»); «Sube un archibo» no abría el diálogo
+(ahora el sustantivo se acepta si se parece a «archivo»/«documento»,
+distancia ≤ 2). **1 fallo de backend, PARA CLAUDE:** ante «Sube un archibo»
+el Arquitecto respondió «No puedo subir archivos directamente», falso: el
+Arquitecto debe saber que la subida existe y guiar al diálogo («Di Sube un
+archivo y elige el archivo»). **Detalle menor, PARA CLAUDE:** cuando el
+valor ya es el pedido, la narración dice solo «Celda activa» sin confirmar
+qué pasó.
 
 ## Tablero
 
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
-| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, espec de subida lista, frontend de subida HECHO | PR #20, #21, #23 | Nada | Monitoreo de PRs; video |
-| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13, #14, #15, #17, #18 FUSIONADOS: Groq, contrato v1.2, Excel funcional, pestañas, funciones corporativas, Qwen | PR #9, #12–#15, #17, #18 | **Cuentas de usuario: no han llegado al repo. Subida de documento: backend ASIGNADO a Claude, por empezar** | Cuentas (SQLite, registro/login, archivos por usuario); subida (`POST /api/upload` + importación) |
-| Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
-| Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22 FUSIONADOS; main en 3c5371d0, Render en vivo verificado 12:20 | `3c5371d0` | — | Integrar subida; probar flujo completo en vivo; video |
+| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida fusionado (PR #25), arreglo de errores vocales en frontend (PR por abrir) | PR #20, #21, #23, #25 | Nada | Monitoreo de PRs; video |
+| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | Cuentas HECHAS (PR #28). **Arquitecto debe conocer la subida (ver arriba)** | Enseñar al Arquitecto la subida; narración cuando el valor no cambia |
+| Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) y el frontend de subida (PR #25) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
+| Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22, #24, #25, #26 FUSIONADOS; main en 783b005, Render en vivo verificado 13:45 | `783b005` | — | Probar micrófono en persona; probar Word; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
 
 ## Hito 1 (jueves): escuchar un comando, cambiar una celda, anunciar su valor, exportar un XLSX que abra
 
 Estado: cumplido y publicado en Render. Validador 14/14 verde. Libro en vivo
 en la página (PR #11). Excel funcional (PR #13). Qwen como respaldo (PR #18).
-Interfaz como Excel (PR #20).
+Interfaz como Excel (PR #20). Subida por voz de punta a punta (PR #25 + #26).
 
 ## Viernes 11 dic: integración y pruebas
 
@@ -89,8 +109,11 @@ Interfaz como Excel (PR #20).
 - Versión funcional: HECHA y publicada (hoja en blanco, sumas, gráficas,
   pestañas nuevas, funciones corporativas, lectura del libro por voz).
 - Interfaz como Excel: HECHA, fusionada (PR #20) y publicada.
-- Subir documento por voz: ESPEC LISTA, por construir (Claude backend,
-  Muse frontend).
+- Subir documento por voz: HECHO (PR #25 + #26) y verificado en vivo 13:08.
+- Botones probados con clics reales (13:45): todo funciona salvo el
+  micrófono, que no se pudo probar en el entorno automatizado.
+- Errores vocales probados (13:45): 7/10 bien; 2 arreglos de frontend por
+  Muse; 1 arreglo de backend para Claude.
 - Cuentas de usuario (Claude): HECHO, gratis y sin registro (decisión de Humberto 11 dic): cookie + SQLite, saludo por voz que pregunta por discapacidad visual, archivos por cuenta. Contrato decisión 24.
 - Probar el micrófono y el lector de pantalla en persona.
 - Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
@@ -107,10 +130,11 @@ Interfaz como Excel (PR #20).
 3. **Interfaz como Excel (11 dic ~11:03).** HECHA, fusionada (PR #20) y
    publicada.
 4. **Cuentas de usuario (11 dic ~11:10).** HECHO por Claude: sin correo ni contraseña, por decisión de Humberto.
-5. **Subir documento por voz (11 dic ~12:22).** Espec en
-   `docs/subir-documento-por-voz.md`; reparto propuesto: Claude backend,
-   Muse frontend.
+5. **Subir documento por voz (11 dic ~12:22).** HECHO (PR #25 + #26),
+   verificado en vivo.
 6. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
 7. Render: cuenta de Humberto (workspace propio, HOBBY); auto-deploy On Commit
    con GitHub; si en ~10 min no se publica solo, lanzar despliegue manual.
-   Calentar el servicio antes de grabar el video.
+   Verificar el contenido servido, no solo el estado del deploy (un deploy
+   dijo Live sirviendo código viejo el 11 dic 12:43). Calentar el servicio
+   antes de grabar el video.
