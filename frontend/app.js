@@ -4,6 +4,8 @@ const commandForm = byId("command");
 const microphone = byId("microphone");
 const transcript = byId("transcript");
 const retry = byId("retry");
+const uploadButton = byId("upload-button");
+const fileInput = byId("file-input");
 const synthesis = window.speechSynthesis;
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const recognition = Recognition ? new Recognition() : null;
@@ -183,6 +185,7 @@ async function refreshBook(changes = []) {
 
 function updateControls() {
   byId("controls").disabled = !session;
+  uploadButton.disabled = !session || busy;
   byId("send").disabled = busy || Boolean(pending);
   byId("mode").disabled = busy;
   retry.hidden = !pending || busy;
@@ -319,7 +322,8 @@ const WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, s
   once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20 };
 const HELP = "Puedes pedir trabajos como «Haz una tabla de ventas con Vendedor y Monto», «Suma la columna B» o «Exporta a Excel». " +
   "Para escuchar el libro di: «Dónde estoy», «Qué hojas hay», «Léeme la celda B3», «Léeme la fila 2», «Léeme la columna C», " +
-  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido» y «Pausa el micrófono».";
+  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido» y «Pausa el micrófono». " +
+  "Para trabajar sobre un Excel que ya tienes di «Sube un archivo».";
 
 function spoken(sheet, ref) {
   const value = book.sheets[sheet]?.[ref];
@@ -436,6 +440,20 @@ function submit(value) {
     announce(reading);
     return;
   }
+  // Subir un archivo se resuelve aquí: el diálogo del sistema lo abre el
+  // navegador, sin gastar el modelo. La voz no puede abrir el diálogo por
+  // sí sola (el navegador exige un gesto del usuario), así que se enfoca
+  // el botón y se intenta abrirlo: si el comando vino por teclado se abre
+  // directo; si vino por voz, la persona pulsa Enter en el botón.
+  const plain = value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
+    .replace(/\s+/g, " ").trim();
+  if (mode === "command" && /^(sube|subir|carga|cargar) (un |el )?(archivo|documento)$/.test(plain)) {
+    transcript.value = "";
+    uploadButton.focus();
+    fileInput.click();
+    announce("Elige el archivo de Excel. Si el diálogo no se abrió, pulsa Enter en Subir archivo.");
+    return;
+  }
   const download = /^descarga(?:r)? (?:el )?(?:último )?(excel|word)[.!]?$/i.exec(value.trim());
   if (mode === "command" && download) {
     const format = download[1].toLowerCase() === "excel" ? "xlsx" : "docx";
@@ -512,6 +530,59 @@ commandForm.addEventListener("submit", (event) => {
 });
 retry.addEventListener("click", () => {
   if (pending && !busy) void send();
+});
+
+uploadButton.addEventListener("click", () => {
+  if (!session || busy) return;
+  fileInput.click();
+});
+
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files?.[0];
+  fileInput.value = "";
+  if (!file) return;
+  if (!session) {
+    announce("Primero inicia una sesión para subir un archivo.");
+    return;
+  }
+  if (!/\.xlsx$/i.test(file.name)) {
+    announce("Solo puedo abrir archivos de Excel, con extensión xlsx.");
+    return;
+  }
+  busy = true;
+  updateControls();
+  byId("status").textContent = `Subiendo ${file.name}.`;
+  let message;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const reply = await fetch("/api/upload", {
+      method: "POST",
+      credentials: "same-origin",
+      body: form,
+    });
+    if (reply.status === 404) {
+      message = "La subida todavía no está lista en el servidor.";
+    } else if (!reply.ok) {
+      const error = await reply.json().catch(() => null);
+      message = error?.message || "No se pudo subir el archivo. Inténtalo de nuevo.";
+    } else {
+      const summary = await reply.json();
+      const sheets = Array.isArray(summary.sheets) ? summary.sheets : [];
+      const rows = Number.isSafeInteger(summary.rows) ? summary.rows : null;
+      message = `Subí ${summary.filename || file.name}` +
+        (sheets.length ? `: ${sheets.length} ${sheets.length === 1 ? "hoja" : "hojas"} (${sheets.join(", ")})` : "") +
+        (rows !== null ? `, ${rows} filas` : "") +
+        ". Ya puedes pedir que te lo lea o editarlo por voz.";
+      await refreshBook();
+    }
+  } catch {
+    message = "No se pudo subir el archivo. Inténtalo de nuevo.";
+  } finally {
+    busy = false;
+    updateControls();
+    announce(message);
+  }
 });
 
 if (recognition) {
