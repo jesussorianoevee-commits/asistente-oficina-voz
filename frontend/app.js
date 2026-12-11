@@ -372,10 +372,11 @@ function readRow(sheet, r) {
   for (let c = 1; c <= cols; c++) {
     const ref = columnName(c) + r;
     if (cells[ref] === undefined || cells[ref] === null || cells[ref] === "") continue;
-    const title = r > 1 ? cells[columnName(c) + 1] : undefined;
+    // En un Word subido cada fila es un párrafo: la fila 1 no es título.
+    const title = r > 1 && sheet !== "Documento" ? cells[columnName(c) + 1] : undefined;
     parts.push(title !== undefined && typeof title === "string" ? `${title}: ${spoken(sheet, ref)}` : spoken(sheet, ref));
   }
-  return parts.length ? `Fila ${r}: ${parts.join(", ")}.` : `La fila ${r} está vacía.`;
+  return parts.length ? `Fila ${r}: ${parts.join(", ").replace(/[.]$/, "")}.` : `La fila ${r} está vacía.`;
 }
 
 function readAloud(text) {
@@ -491,7 +492,7 @@ function submit(value) {
     transcript.value = "";
     uploadButton.focus();
     fileInput.click();
-    announce("Elige el archivo de Excel. Si el diálogo no se abrió, pulsa Enter en Subir archivo.");
+    announce("Elige el archivo de Excel o de Word. Si el diálogo no se abrió, pulsa Enter en Subir archivo.");
     return;
   }
   if (mode === "command" && /^(mis archivos|archivos guardados)$/.test(plain)) {
@@ -549,8 +550,8 @@ async function openMyFile(number) {
     announce("Primero di «mis archivos» y elige un número de la lista.");
     return;
   }
-  if (!/\.xlsx$/i.test(file.filename)) {
-    announce("Ese archivo no es de Excel; solo puedo abrir los de Excel. Puedes descargarlo.");
+  if (!/\.(xlsx|docx)$/i.test(file.filename)) {
+    announce("Ese archivo no lo puedo abrir aquí. Puedes descargarlo.");
     return;
   }
   busy = true;
@@ -645,8 +646,8 @@ fileInput.addEventListener("change", async () => {
     announce("Primero inicia una sesión para subir un archivo.");
     return;
   }
-  if (!/\.xlsx$/i.test(file.name)) {
-    announce("Solo puedo abrir archivos de Excel, con extensión xlsx.");
+  if (!/\.(xlsx|docx)$/i.test(file.name)) {
+    announce("Solo puedo abrir archivos de Excel o de Word, con extensión xlsx o docx.");
     return;
   }
   busy = true;
@@ -670,7 +671,7 @@ fileInput.addEventListener("change", async () => {
       const summary = await reply.json();
       const sheets = Array.isArray(summary.sheets) ? summary.sheets : [];
       const rows = Number.isSafeInteger(summary.rows) ? summary.rows : null;
-      message = summary.speech ? `${summary.speech} Ya puedes pedir que te lo lea o editarlo por voz.` : `Subí ${summary.filename || file.name}` +
+      message = summary.speech || `Subí ${summary.filename || file.name}` +
         (sheets.length ? `: ${sheets.length} ${sheets.length === 1 ? "hoja" : "hojas"} (${sheets.join(", ")})` : "") +
         (rows !== null ? `, ${rows} filas` : "") +
         ". Ya puedes pedir que te lo lea o editarlo por voz.";

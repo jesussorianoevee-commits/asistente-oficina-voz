@@ -42,4 +42,21 @@ for name, data, frag in (("a.csv", b"x", ".xlsx"), ("a.xlsx", b"", "vacío"), ("
     assert r.status_code == 400 and frag in r.get_json()["error"]["message"], (name, r.get_json())
 assert c.post("/api/upload", data={}, content_type="multipart/form-data").status_code == 400
 assert create_app().test_client().post("/api/upload", data={"file": (BytesIO(buf.getvalue()), "a.xlsx")}, content_type="multipart/form-data").status_code == 404
+# Word: párrafos para leer en voz alta y tablas en su hoja, con cifras como números
+from docx import Document
+
+doc = Document()
+doc.add_paragraph("Informe mensual")
+doc.add_paragraph("")
+doc.add_paragraph("Las ventas subieron.")
+t = doc.add_table(rows=2, cols=2)
+t.cell(0, 0).text, t.cell(0, 1).text, t.cell(1, 0).text, t.cell(1, 1).text = "Mes", "Monto", "Enero", "$1,250.50"
+buf = BytesIO()
+doc.save(buf)
+j = up("informe.docx", buf.getvalue()).get_json()
+assert j["sheets"] == ["Documento", "Tabla 1"] and "2 párrafos y 1 tabla" in j["speech"] and "Informe mensual" in j["speech"], j
+book = c.get("/api/workbook").get_json()
+assert book["sheets"]["Documento"] == {"A1": "Informe mensual", "A2": "Las ventas subieron."}, book
+assert book["sheets"]["Tabla 1"]["B2"] == 1250.5 and book["active"] == {"sheet": "Documento", "cell": "A1"}, book
+assert up("roto.docx", b"zzz").status_code == 400
 print("OK")
