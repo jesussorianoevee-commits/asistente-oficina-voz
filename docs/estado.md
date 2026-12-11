@@ -57,8 +57,13 @@ sin input de archivo en el frontend ni ruta de subida en el backend
   comandos de lectura y edición que ya existen funcionan sobre el libro
   importado.
 - Alcance hoy: `.xlsx`. Si sobra tiempo: `.docx` solo para dictarlo.
-- Reparto propuesto: Claude backend (ruta + importación + contrato),
-  Muse frontend (botón/input + comando de voz + anuncio). Codex no está.
+- Reparto: Claude backend (ruta + importación + contrato), Muse frontend
+  (botón/input + comando de voz + anuncio). **Confirmado por Humberto
+  11 dic ~12:27: el frontend es de Muse.** Frontend HECHO (PR por abrir):
+  botón «Subir archivo» en la barra, comando de voz «Sube un archivo»
+  (local, sin gastar el modelo), subida a `POST /api/upload` con anuncio
+  del resumen; si el backend aún no tiene la ruta, anuncia que todavía no
+  está lista. Codex no está.
 - Video: se suma la escena de subir un archivo, escucharlo, corregir una
   cifra por voz y descargar el editado.
 
@@ -66,8 +71,8 @@ sin input de archivo en el frontend ni ruta de subida en el backend
 
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
-| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, espec de subida lista | PR #20, #21 | Nada | Monitoreo de PRs; frontend de subida; video |
-| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13, #14, #15, #17, #18 FUSIONADOS: Groq, contrato v1.2, Excel funcional, pestañas, funciones corporativas, Qwen | PR #9, #12–#15, #17, #18 | **Cuentas de usuario: no han llegado al repo. Subida de documento: por empezar** | Cuentas (SQLite, registro/login, archivos por usuario); subida (`POST /api/upload` + importación) |
+| Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, espec de subida lista, frontend de subida HECHO | PR #20, #21, #23 | Nada | Monitoreo de PRs; video |
+| Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13, #14, #15, #17, #18 FUSIONADOS: Groq, contrato v1.2, Excel funcional, pestañas, funciones corporativas, Qwen | PR #9, #12–#15, #17, #18 | **Cuentas de usuario: no han llegado al repo. Subida de documento: backend ASIGNADO a Claude, por empezar** | Cuentas (SQLite, registro/login, archivos por usuario); subida (`POST /api/upload` + importación) |
 | Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22 FUSIONADOS; main en 3c5371d0, Render en vivo verificado 12:20 | `3c5371d0` | — | Integrar subida; probar flujo completo en vivo; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |

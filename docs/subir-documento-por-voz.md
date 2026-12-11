@@ -33,24 +33,33 @@ navegador no lo permite.
 ## Backend (dueño propuesto: Claude)
 
 - Nueva ruta `POST /api/upload` (multipart, solo `.xlsx`, tamaño máximo;
-  ya existe el manejador 413).
+  ya existe el manejador 413). Campo del formulario: `file`.
 - openpyxl lee el `.xlsx` con `load_workbook` (fórmulas incluidas, no solo
   valores) y lo convierte en el libro activo de la sesión (mismo formato
   interno que el libro en blanco y la demo).
-- Respuesta: resumen del libro {nombre, hojas, filas, columnas,
-  encabezados} + narración para el Narrador.
+- Respuesta: resumen del libro {filename, sheets: [nombres], rows, columns,
+  headers} + narración para el Narrador.
+- El libro importado se sirve por `GET /api/workbook` con la misma forma
+  que los demás libros (sheets, formulas, charts, active, formats), para
+  que la cuadrícula y la lectura por voz funcionen sin cambios.
 - El archivo importado pertenece a la sesión que lo subió (mismo patrón
   de propiedad que las descargas).
 - Contrato: documentar la ruta, la respuesta y los errores (tipo no
   permitido, archivo vacío, archivo dañado) en `contracts/`.
 
-## Frontend (dueño propuesto: Muse; Codex no está)
+## Frontend (dueño: Muse; Codex no está)
 
 - Input de archivo oculto (`type="file"`, solo `.xlsx`) + botón «Subir
   archivo» en la barra de herramientas.
-- Comando de voz «Sube un archivo» que abre el diálogo.
+- Comando de voz «Sube un archivo» que abre el diálogo. Se resuelve en
+  local en el frontend (como la lectura por voz): no necesita una
+  operación nueva del Arquitecto. La voz no puede abrir el diálogo por sí
+  sola (el navegador exige un gesto del usuario): el comando enfoca el
+  botón y lo intenta abrir; si vino por teclado se abre directo, si vino
+  por voz la persona pulsa Enter en el botón.
 - Al importar, mostrar el libro en la cuadrícula (como la demo) y narrar
-  el resumen del documento.
+  el resumen del documento. Si el backend aún no tiene la ruta (404), se
+  anuncia «La subida todavía no está lista en el servidor».
 
 ## Alcance de hoy
 
