@@ -28,7 +28,11 @@ micrófono, narración, modo); la caja del pedido es la barra de fórmulas (con
 la celda activa a la izquierda); pestañas de hojas abajo; barra de estado
 abajo (revisión, celda activa, voz); descargas como botones de la barra;
 gráficas sobre la hoja. La voz y el lector de pantalla mandan: micrófono
-grande, narración, foco y aria se quedan.
+grande, narración, foco y aria se quedan. **HECHA por Muse (PR #16, por
+fusionar): Codex no estará; sin cambios de lógica, solo layout + 2 líneas en
+app.js (celda activa en la barra de fórmulas). Verificado: sintaxis JS OK,
+HTML sin etiquetas sin cerrar, los 21 IDs que usa app.js existen, CSS con
+llaves balanceadas.**
 
 ## Tablero
 
@@ -36,7 +40,7 @@ grande, narración, foco y aria se quedan.
 |---|---|---|---|---|---|
 | Muse | `ia/muse-coordinacion` | Tablero al día; plan funcional e interfaz Excel registrados | PR #3, #7, #10 | Nada | docs/demo.md (guion); monitoreo de PRs |
 | Claude | `ia/claude-arquitecto-llm` | PR #9, #12, #13 FUSIONADOS: Groq, contrato v1.2, Excel funcional | PR #9, #12, #13 | Nada | Apoyo a Codex si el contrato cambia |
-| Codex | `ia/codex-frontend` | Frontend fusionado (PR #4 y #11); PENDIENTE rehacer la interfaz como Excel | PR #4, #11 | Rehacer `index.html` y `styles.css` como Excel (ver plan) | Interfaz Excel; probar micrófono y lector de pantalla |
+| Codex | `ia/codex-frontend` | No estará (11 dic); Muse hizo la interfaz como Excel (PR #16) | PR #4, #11 | Fusionar PR #16 | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | PR #8, #11, #13 FUSIONADOS; servicio Render en vivo con la versión nueva | `dad0c5b`, PR #8, #11, #13 | Cambiar rama principal a `main` | Probar flujo completo en vivo con llave; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
 
@@ -63,7 +67,7 @@ en la página (PR #11). Excel funcional (PR #13).
    funciona igual, por reglas.
 2. **Alcance: funcional general, no solo precios/demo (11 dic 09:54).**
    HECHO (PR #12 y #13).
-3. **Interfaz como Excel (11 dic ~11:03).** PENDIENTE (Codex).
+3. **Interfaz como Excel (11 dic ~11:03).** HECHA por Muse (PR #16, por fusionar).
 4. Rama principal: cambiar a `main` en Settings (sigue `ia/claude-contrato`).
 5. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
 6. Render: cuenta humbertosorianotrujillo@gmail.com (Humberto's workspace,
