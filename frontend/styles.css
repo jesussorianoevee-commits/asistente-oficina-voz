@@ -139,3 +139,9 @@ button[aria-pressed="true"] { background: #c43d2a; border-color: #c43d2a; }
 #welcome-box { max-width: 36rem; margin: 1rem; padding: 2rem; background: #fff; color: #111; border-radius: .5rem; font-size: 1.25rem; }
 #welcome-buttons { display: flex; flex-direction: column; gap: .75rem; margin-top: 1.5rem; }
 #welcome-buttons button { padding: 1rem; font-size: 1.25rem; }
+
+/* Pantallas táctiles (Android, tabletas Windows): objetivos de al menos 48 px. */
+@media (pointer: coarse) {
+  button, select, #sheet-tabs button { min-height: 48px; min-width: 48px; }
+  textarea { font-size: 1rem; }
+}

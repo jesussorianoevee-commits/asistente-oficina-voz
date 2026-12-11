@@ -223,6 +223,19 @@ function stopVoice(message) {
   updateControls();
 }
 
+// Windows y Android no siempre respetan lang sin una voz elegida: se toma la de México o cualquier español.
+function spanishVoice() {
+  const voices = synthesis?.getVoices() || [];
+  return voices.find((v) => v.lang === "es-MX") || voices.find((v) => /^es[-_]/i.test(v.lang)) || null;
+}
+
+const isAndroid = /Android/i.test(navigator.userAgent);
+const MIC_BLOCKED = isAndroid
+  ? "El micrófono está bloqueado. Toca el candado junto a la dirección, Permisos, Micrófono, Permitir. " +
+    "Si sigue sin funcionar: Ajustes del teléfono, Apps, Chrome, Permisos, Micrófono."
+  : "El micrófono está bloqueado. Haz clic en el candado junto a la dirección, Micrófono, Permitir, y recarga. " +
+    "En Windows revisa también Configuración, Privacidad y seguridad, Micrófono, y deja activado el acceso para el navegador.";
+
 let lastMessage = "";
 let rate = 1;
 function announce(message) {
@@ -236,6 +249,8 @@ function announce(message) {
   if (listening) recognition.abort();
   const utterance = new SpeechSynthesisUtterance(message);
   utterance.lang = "es-MX";
+  const voice = spanishVoice();
+  if (voice) utterance.voice = voice;
   utterance.rate = rate;
   utterance.onend = utterance.onerror = () => {
     speaking = false;
@@ -694,7 +709,14 @@ if (recognition) {
   };
   recognition.onerror = ({ error }) => {
     if (error === "aborted" || error === "no-speech") return;
-    stopVoice("No se pudo usar el micrófono. Revisa permisos y conexión o escribe tu solicitud.");
+    if (error === "not-allowed" || error === "service-not-allowed") {
+      stopVoice(MIC_BLOCKED);
+      announce(MIC_BLOCKED);  // la voz sí funciona aunque el micrófono no
+      return;
+    }
+    stopVoice(error === "network"
+      ? "El reconocimiento de voz necesita internet. Revisa la conexión o escribe tu solicitud."
+      : "No se pudo usar el micrófono. Revisa permisos y conexión o escribe tu solicitud.");
   };
   recognition.onend = () => {
     listening = false;
@@ -718,7 +740,7 @@ if (recognition) {
   });
 } else {
   microphone.disabled = true;
-  byId("voice-status").textContent = "El reconocimiento de voz no está disponible en este navegador. Puedes escribir tu solicitud.";
+  byId("voice-status").textContent = "El reconocimiento de voz no está disponible en este navegador. Usa Chrome o Edge en Windows, o Chrome en Android. Puedes escribir tu solicitud.";
 }
 
 if (!synthesis) byId("narration").disabled = true;
@@ -809,3 +831,22 @@ void enterAccount();
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && synthesis?.speaking) synthesis.cancel();
 });
+
+// --- App instalable (Windows y Android) --------------------------------------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+let installPrompt = null;
+const installButton = byId("install-app");
+addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.hidden = false;
+});
+installButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  installPrompt = null;
+  installButton.hidden = true;
+  announce(outcome === "accepted" ? "Listo. La app quedó instalada; la encuentras en el menú de inicio o en tus apps." : "No se instaló. Puedes seguir usándola aquí.");
+});
+addEventListener("appinstalled", () => { installButton.hidden = true; });
