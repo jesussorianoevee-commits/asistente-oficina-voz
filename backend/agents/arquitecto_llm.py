@@ -1,4 +1,4 @@
-"""Arquitecto con Claude: entiende lo que la persona dijo y lo vuelve operaciones del contrato.
+"""Arquitecto con Grok (xAI): entiende lo que la persona dijo y lo vuelve operaciones del contrato.
 
 Misma firma que `arquitecto.plan`. Si no hay llave, falla la API o la respuesta no es valida,
 usa el planificador por reglas (`arquitecto.plan`). El Constructor valida todo igual que antes:
@@ -12,7 +12,8 @@ import os
 from . import arquitecto
 
 log = logging.getLogger(__name__)
-MODEL = os.environ.get("ARQUITECTO_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("XAI_MODEL", "grok-4.7")
+EFFORT = os.environ.get("XAI_REASONING_EFFORT", "low")  # grok-4.7: low/medium/high/xhigh
 OPS = {
     "go_to": ("sheet", "cell"),
     "set_cell": ("sheet", "cell", "value"),
@@ -53,18 +54,18 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "decision": {"type": "string", "enum": ["execute", "clarify"]},
-        "question": {"type": ["string", "null"]},
+        "question": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "operations": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
                     "op": {"type": "string", "enum": list(OPS)},
-                    "sheet": {"type": ["string", "null"]},
-                    "cell": {"type": ["string", "null"]},
-                    "value": {"type": ["number", "null"]},
-                    "branch": {"type": ["string", "null"]},
-                    "format": {"type": ["string", "null"]},
+                    "sheet": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "cell": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "value": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+                    "branch": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "format": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                 },
                 "required": ["op", "sheet", "cell", "value", "branch", "format"],
                 "additionalProperties": False,
@@ -81,8 +82,8 @@ _client = None
 def _get_client():
     global _client
     if _client is None:
-        import anthropic  # importado aqui: sin el paquete, el respaldo por reglas sigue funcionando
-        _client = anthropic.Anthropic(timeout=20.0, max_retries=1)
+        from openai import OpenAI  # xAI es compatible con el SDK de OpenAI; sin el paquete, quedan las reglas
+        _client = OpenAI(api_key=os.environ["XAI_API_KEY"], base_url="https://api.x.ai/v1", timeout=20.0, max_retries=1)
     return _client
 
 
@@ -118,7 +119,7 @@ def _to_contract(data, workbook):
 
 def plan(transcript, mode, active, workbook, clarification=None):
     # El dictado es texto literal: nunca pasa por el modelo.
-    if mode == "dictation" or not os.environ.get("ANTHROPIC_API_KEY"):
+    if mode == "dictation" or not os.environ.get("XAI_API_KEY"):
         return arquitecto.plan(transcript, mode, active, workbook, clarification)
     state = {
         "celda_activa": active,
@@ -126,21 +127,18 @@ def plan(transcript, mode, active, workbook, clarification=None):
         "solicitud_pendiente_de_aclaracion": clarification,
     }
     try:
-        response = _get_client().beta.messages.create(
+        response = _get_client().responses.create(
             model=MODEL,
-            max_tokens=4000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-            system=SYSTEM,
-            messages=[{
-                "role": "user",
-                "content": f"Libro actual:\n{json.dumps(state, ensure_ascii=False)}\n\nLa persona dijo: {transcript}",
-            }],
+            reasoning={"effort": EFFORT},
+            text={"format": {"type": "json_schema", "name": "plan", "schema": SCHEMA, "strict": True}},
+            input=[
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": f"Libro actual:\n{json.dumps(state, ensure_ascii=False)}\n\nLa persona dijo: {transcript}"},
+            ],
         )
-        if response.stop_reason != "end_turn":
-            raise ValueError(f"stop_reason {response.stop_reason}")
-        text = next(block.text for block in response.content if block.type == "text")
+        if response.status != "completed":
+            raise ValueError(f"status {response.status}")
+        text = response.output_text
         return _to_contract(json.loads(text), workbook)
     except Exception as error:  # ponytail: cualquier falla del modelo cae a las reglas; la demo no se cae
         log.warning("Arquitecto LLM no disponible, uso reglas: %s", error)
