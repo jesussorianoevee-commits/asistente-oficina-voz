@@ -133,3 +133,9 @@ button[aria-pressed="true"] { background: #c43d2a; border-color: #c43d2a; }
 #statusbar p:empty { display: none; }
 #details { display: flex; flex-wrap: wrap; gap: .25rem .75rem; list-style: none; margin: 0; padding: 0; }
 #details:empty { display: none; }
+
+#welcome { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .7); }
+#welcome[hidden] { display: none; }
+#welcome-box { max-width: 36rem; margin: 1rem; padding: 2rem; background: #fff; color: #111; border-radius: .5rem; font-size: 1.25rem; }
+#welcome-buttons { display: flex; flex-direction: column; gap: .75rem; margin-top: 1.5rem; }
+#welcome-buttons button { padding: 1rem; font-size: 1.25rem; }

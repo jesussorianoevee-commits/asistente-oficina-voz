@@ -31,8 +31,10 @@ login por voz (la contraseña nunca se lee en voz alta), libros guardados por
 usuario en SQLite, memoria entre sesiones. **El flujo anónimo no se toca:**
 el video no depende de esto. Límite honesto: en Render gratis el SQLite se
 borra al redesplegar; para el producto real hace falta Postgres.
-**PENDIENTE: sigue sin llegar al repo (sin PR ni rama `ia/claude-usuarios`,
-verificado 11 dic ~13:14).** Detalle en `plan-excel-por-voz.md`.
+**HECHO (PR #28, Claude):** por decisión de Humberto (11 dic tarde) la cuenta
+es gratis y sin registro (sin correo ni contraseña): cookie + SQLite. Al
+entrar, saludo por voz que pregunta si hay discapacidad visual (voz o botón).
+Contrato decisión 24.
 
 ## Interfaz como Excel (11 dic ~11:03, decisión de Humberto)
 
@@ -90,7 +92,7 @@ qué pasó.
 | Integrante | Rama | Estado | Commit / PR | Bloqueo / pendiente | Siguiente |
 |---|---|---|---|---|---|
 | Muse | `ia/muse-coordinacion` | Tablero al día; interfaz fusionada (PR #20), guion del video (docs/demo.md) listo, frontend de subida fusionado (PR #25), arreglo de errores vocales en frontend (PR por abrir) | PR #20, #21, #23, #25 | Nada | Monitoreo de PRs; video |
-| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | **Cuentas de usuario: no han llegado al repo. Arquitecto debe conocer la subida (ver arriba)** | Cuentas (SQLite, registro/login, archivos por usuario); enseñar al Arquitecto la subida; narración cuando el valor no cambia |
+| Claude | `ia/claude-subida` | PR #9, #12, #13, #14, #15, #17, #18, #24, #26 FUSIONADOS: Groq, contrato v1.2/v1.4, Excel funcional, pestañas, funciones corporativas, Qwen, subida backend | PR #9, #12–#15, #17, #18, #24, #26 | Cuentas HECHAS (PR #28). **Arquitecto debe conocer la subida (ver arriba)** | Enseñar al Arquitecto la subida; narración cuando el valor no cambia |
 | Codex | `ia/codex-frontend` | No está (11 dic); Muse hizo la interfaz como Excel (PR #20) y el frontend de subida (PR #25) | PR #4, #11 | — | Probar micrófono y lector de pantalla |
 | Humberto | `humano/humberto-backend` | PR #8, #11, #13, #14, #15, #17, #18, #20, #21, #22, #24, #25, #26 FUSIONADOS; main en 783b005, Render en vivo verificado 13:45 | `783b005` | — | Probar micrófono en persona; probar Word; video |
 | Antigravity | `ia/antigravity-seguridad` | Sin iniciar en `main` (no hay `tests/` ni `docs/seguridad.md`) | — | — | Caso de prueba del primer flujo; tests/** y docs/seguridad.md |
@@ -112,7 +114,7 @@ Interfaz como Excel (PR #20). Subida por voz de punta a punta (PR #25 + #26).
   micrófono, que no se pudo probar en el entorno automatizado.
 - Errores vocales probados (13:45): 7/10 bien; 2 arreglos de frontend por
   Muse; 1 arreglo de backend para Claude.
-- Cuentas de usuario con login por voz (Claude): PENDIENTE, no ha llegado.
+- Cuentas de usuario (Claude): HECHO, gratis y sin registro (decisión de Humberto 11 dic): cookie + SQLite, saludo por voz que pregunta por discapacidad visual, archivos por cuenta. Contrato decisión 24.
 - Probar el micrófono y el lector de pantalla en persona.
 - Probar Word con las cifras corregidas (Excel + Word con la misma revisión).
 - Grabar el video (guion en docs/demo.md) y guardar entrega preliminar.
@@ -127,7 +129,7 @@ Interfaz como Excel (PR #20). Subida por voz de punta a punta (PR #25 + #26).
    HECHO (PR #12, #13, #14, #15, #17).
 3. **Interfaz como Excel (11 dic ~11:03).** HECHA, fusionada (PR #20) y
    publicada.
-4. **Cuentas de usuario (11 dic ~11:10).** Asignado a Claude; PENDIENTE.
+4. **Cuentas de usuario (11 dic ~11:10).** HECHO por Claude: sin correo ni contraseña, por decisión de Humberto.
 5. **Subir documento por voz (11 dic ~12:22).** HECHO (PR #25 + #26),
    verificado en vivo.
 6. Registro del equipo: verificar el diálogo de privacidad (vencía jueves 18:00).
