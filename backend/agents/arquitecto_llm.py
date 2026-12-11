@@ -22,6 +22,8 @@ from . import arquitecto
 log = logging.getLogger(__name__)
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.environ.get("ARQUITECTO_MODEL", "openai/gpt-oss-120b")
+# Cada modelo de Groq tiene su propio cupo: Qwen entra al instante cuando el grande está saturado.
+BACKUP_MODEL = os.environ.get("ARQUITECTO_BACKUP_MODEL", "qwen/qwen3.8-27b")
 FALLBACK_MODEL = os.environ.get("ARQUITECTO_FALLBACK_MODEL", "openai/gpt-oss-20b")
 OPS = {
     "go_to": ("sheet", "cell"),
@@ -215,22 +217,23 @@ class PlannerUnavailable(Exception):
 
 
 def _ask(user_content):
-    """Modelo grande; con límite (429) espera lo que pide Groq y reintenta; al final el chico. Máx. ~20 s de espera."""
+    """Grande, luego Qwen (otro cupo, sin esperar); si ambos fallan espera lo que pide Groq (máx. ~20 s) y reintenta."""
     waited = 0.0
-    # El grande es mucho más confiable: se espera por él antes de usar el chico como último recurso.
-    for model in (MODEL, MODEL, FALLBACK_MODEL):
+    hint = None
+    for model in (MODEL, BACKUP_MODEL, MODEL, BACKUP_MODEL, FALLBACK_MODEL):
+        if model == MODEL and hint is not None and waited < 20:
+            # Ya fallaron los dos: se espera antes de la segunda vuelta.
+            pause = max(min(float(hint) if hint.replace(".", "", 1).isdigit() else 5, 20 - waited, 10), 1)
+            time.sleep(pause)
+            waited += pause
         try:
             return _ask_groq(model, user_content)
         except urllib.error.HTTPError as error:
-            # 429: límite. 400: el modelo no logró ajustarse al esquema (pasa con el chico); se reintenta igual.
+            # 429: límite. 400: el modelo no logró ajustarse al esquema; se intenta con el siguiente.
             if error.code not in (400, 429):
                 raise
-            hint = error.headers.get("retry-after") if error.headers else None
+            hint = (error.headers.get("retry-after") if error.headers else None) or ""
             log.warning("Groq respondió %s con %s", error.code, model)
-        if waited < 20:
-            pause = min(float(hint) if hint and hint.replace(".", "", 1).isdigit() else 5, 20 - waited, 10)
-            time.sleep(max(pause, 1))
-            waited += max(pause, 1)
     raise PlannerUnavailable(busy=True)
 
 
