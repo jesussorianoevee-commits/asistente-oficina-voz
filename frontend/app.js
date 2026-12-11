@@ -16,6 +16,79 @@ let handsFree = false;
 let listening = false;
 let speaking = false;
 let voiceDetected = false;
+let book;
+let shownSheet;
+let changed = new Set();
+
+const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
+  String.fromCharCode(65 + ((n - 1) % 26));
+const columnNumber = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+
+function drawBook() {
+  byId("book").hidden = !book;
+  if (!book) return;
+  byId("sheet-tabs").replaceChildren(...Object.keys(book.sheets).map((name) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.textContent = name;
+    tab.setAttribute("aria-pressed", String(name === shownSheet));
+    tab.addEventListener("click", () => { shownSheet = name; drawBook(); });
+    return tab;
+  }));
+  const cells = book.sheets[shownSheet] || {};
+  const formulas = book.formulas[shownSheet] || {};
+  let cols = 4, rows = 5;
+  for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
+    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    cols = Math.max(cols, columnNumber(letters));
+    rows = Math.max(rows, Number(row));
+  }
+  const head = document.createElement("tr");
+  head.append(document.createElement("td"));
+  for (let c = 1; c <= cols; c++) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = columnName(c);
+    head.append(th);
+  }
+  const body = [head];
+  for (let r = 1; r <= rows; r++) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = r;
+    tr.append(th);
+    for (let c = 1; c <= cols; c++) {
+      const ref = columnName(c) + r;
+      const td = document.createElement("td");
+      const value = cells[ref];
+      td.textContent = value ?? "";
+      if (typeof value === "number") td.className = "num";
+      if (formulas[ref]) td.title = formulas[ref];
+      if (changed.has(`${shownSheet}!${ref}`)) td.classList.add("changed");
+      if (book.active.sheet === shownSheet && book.active.cell === ref) td.classList.add("active");
+      tr.append(td);
+    }
+    body.push(tr);
+  }
+  byId("grid").replaceChildren(...body);
+}
+
+async function refreshBook(changes = []) {
+  try {
+    const reply = await fetch("/api/workbook", { credentials: "same-origin" });
+    if (!reply.ok) return;
+    book = await reply.json();
+    changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
+    // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
+    const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
+    if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
+    if (!(shownSheet in book.sheets)) shownSheet = Object.keys(book.sheets)[0];
+    drawBook();
+  } catch {
+    // La vista es solo apoyo visual; la voz ya dio el resultado.
+  }
+}
 
 function updateControls() {
   byId("controls").disabled = !session;
@@ -99,6 +172,7 @@ function showResult(response) {
     return item;
   }));
   artifacts.forEach(addArtifact);
+  void refreshBook(changes);
   const message = status === "needs_clarification" ? question :
     status === "error" ? (speech || error?.message) : speech;
   const fallback = rows.join(". ") || "Solicitud procesada.";
@@ -177,6 +251,8 @@ sessionForm.addEventListener("submit", async (event) => {
   transcript.value = "";
   byId("mode").value = "command";
   for (const id of ["active", "details", "artifacts"]) byId(id).replaceChildren();
+  book = null;
+  drawBook();
   showRevision();
   updateControls();
   byId("status").textContent = "Abriendo la sesión con datos de ejemplo.";
@@ -197,6 +273,7 @@ sessionForm.addEventListener("submit", async (event) => {
     session = { id: session_id, revision };
     byId("start-session").textContent = "Empezar una nueva sesión de demostración";
     message = `Sesión de demostración iniciada. Revisión ${revision}.`;
+    void refreshBook();
   } catch {
     byId("start-session").textContent = "Reintentar inicio de sesión";
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";

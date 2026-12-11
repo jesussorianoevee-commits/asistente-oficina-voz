@@ -80,6 +80,17 @@ class Memory:
         with session.lock:
             return session.files.get(file_id)
 
+    def workbook(self, session_id):
+        """Vista de solo lectura del libro para pintarlo en vivo en la página."""
+        session = self.sessions.get(session_id)
+        if session is None:
+            return None
+        with session.lock:
+            book = session.book
+            return {"revision": session.revision, "active": book.active,
+                    "sheets": {name: dict(cells) for name, cells in book.sheets.items()},
+                    "formulas": {name: dict(f) for name, f in book.formulas.items()}}
+
     def command(self, body, cookie):
         request_id = body.get("request_id") if isinstance(body, dict) else None
         if not valid_request(body):
