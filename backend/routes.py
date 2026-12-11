@@ -38,6 +38,13 @@ def make_routes():
         body, status = memory.command(request.get_json(silent=True), request.cookies.get(COOKIE))
         return jsonify(body), status
 
+    @routes.get("/api/workbook")
+    def workbook():
+        view = memory.workbook(request.cookies.get(COOKIE))
+        if view is None:
+            abort(404)
+        return jsonify(view)
+
     @routes.get("/api/files/<file_id>")
     def download(file_id):
         artifact = memory.download(request.cookies.get(COOKIE), file_id)

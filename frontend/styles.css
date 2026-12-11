@@ -46,3 +46,17 @@ button[aria-pressed=true] { background: #843722; }
 a { color: #145044; }
 :focus-visible { outline: 3px solid #9e460c; outline-offset: 3px; }
 [hidden] { display: none; }
+
+main:has(#book:not([hidden])) { max-width: 64rem; }
+#sheet-tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .8rem; }
+#sheet-tabs button { background: #dfe9e2; color: #18332f; border-color: #60796d; }
+#sheet-tabs button[aria-pressed=true] { background: #145044; color: white; }
+.grid-wrap { overflow-x: auto; }
+#grid { border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 100%; }
+#grid th, #grid td { border: 1px solid #c3d2c8; padding: .35rem .6rem; min-width: 5.5rem; text-align: left; }
+#grid th { background: #edf3ee; font-weight: 600; color: #4a6358; min-width: 2rem; text-align: center; }
+#grid td.num { text-align: right; }
+#grid td.active { outline: 3px solid #145044; outline-offset: -3px; }
+#grid td.changed { background: #ffe9a8; animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: #ffb938; } }
+@media (prefers-reduced-motion: reduce) { #grid td.changed { animation: none; } }
