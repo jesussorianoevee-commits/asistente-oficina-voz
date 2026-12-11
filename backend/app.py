@@ -1,0 +1,20 @@
+from flask import Flask
+
+from .routes import make_routes
+
+
+def create_app():
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+    app.register_blueprint(make_routes())
+
+    @app.after_request
+    def prevent_session_caching(response):
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return app
+
+
+if __name__ == "__main__":
+    create_app().run()
