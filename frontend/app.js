@@ -419,7 +419,7 @@ let heard = "", sendTimer = null, speechText = "";
 // La bocina se cuela al micrófono: si casi todo lo oído está en lo que se está leyendo, es eco.
 function isEcho(said) {
   const words = plainText(said).split(" ").filter((w) => w.length > 2);
-  if (!words.length) return true;
+  if (!words.length) return false;  // «sí», «no»: respuestas cortas, el eco trae frases
   const reading = new Set(plainText(speechText).split(" "));
   return words.filter((w) => reading.has(w)).length / words.length >= 0.5;
 }
@@ -484,6 +484,7 @@ function announce(message, continuous = false, remember = true) {
   speechText = message;
   if (listening && !bargeIn) recognition.abort();
   speaker.play(message, voiceName, rate, continuous);
+  if (bargeIn) listen();  // escuchar desde ya: la persona puede contestar sin esperar a que termine
 }
 
 function interrupt() {
@@ -755,6 +756,11 @@ function submit(value, voice = false) {
     if (/^(pausa|apaga|deten|desactiva)(?: el)? microfono$/.test(plain)) {
       stopVoice("Micrófono pausado.");
       return announce("Micrófono pausado. Pulsa Alt y M para reactivarlo.");
+    }
+    const opening = /^(?:abre|abrir|inicia|empieza con|carga)? ?(?:la |una )?(demo(?: de ventas)?|hoja (?:en )?blanco|hoja nueva)$/.exec(plain);
+    if (opening && !busy) {
+      autoMic = Boolean(recognition) && handsFree;
+      return sessionForm.requestSubmit(byId(opening[1].startsWith("demo") ? "start-session" : "start-blank"));
     }
     if (!picker.confirming() && captureTable(value, plain)) return;
     if (book && shownSheet !== book.active.sheet && !clarifying &&
