@@ -224,9 +224,29 @@ function stopVoice(message) {
 }
 
 // Windows y Android no siempre respetan lang sin una voz elegida: se toma la de México o cualquier español.
+// Las voces neuronales gratis del sistema suenan mucho más naturales: Edge trae «Microsoft Dalia/Jorge Online
+// (Natural)», Chrome las «Google español», Android las de Google. Se ordenan de mejor a peor.
+function spanishVoices() {
+  const score = (v) => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) +
+    (/^es[-_]MX$/i.test(v.lang) ? 1 : 0) + (v.localService ? 0 : 0.5);
+  return (synthesis?.getVoices() || []).filter((v) => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => score(b) - score(a));
+}
+
+let voiceName = localStorage.getItem("oficina_voz") || "";
 function spanishVoice() {
-  const voices = synthesis?.getVoices() || [];
-  return voices.find((v) => v.lang === "es-MX") || voices.find((v) => /^es[-_]/i.test(v.lang)) || null;
+  const voices = spanishVoices();
+  return voices.find((v) => v.name === voiceName) || voices[0] || null;
+}
+
+function nextVoice() {
+  const voices = spanishVoices();
+  if (voices.length < 2) return "Este navegador solo tiene una voz en español. En Edge hay voces más naturales.";
+  const current = voices.indexOf(spanishVoice());
+  const next = voices[(current + 1) % voices.length];
+  voiceName = next.name;
+  localStorage.setItem("oficina_voz", voiceName);
+  return `Ahora hablo con la voz ${next.name.replace(/\(.*?\)|Microsoft|Google|Online|Natural|-.*$/gi, "").trim() || next.name}. ` +
+    `Voz ${(current + 1) % voices.length + 1} de ${voices.length}.`;
 }
 
 const isAndroid = /Android/i.test(navigator.userAgent);
@@ -343,7 +363,7 @@ const WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, s
   once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20 };
 const HELP = "Puedes pedir trabajos como «Haz una tabla de ventas con Vendedor y Monto», «Suma la columna B» o «Exporta a Excel». " +
   "Para escuchar el libro di: «Dónde estoy», «Qué hojas hay», «Léeme la celda B3», «Léeme la fila 2», «Léeme la columna C», " +
-  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido» y «Pausa el micrófono». " +
+  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido», «Cambia la voz» y «Pausa el micrófono». " +
   "Para trabajar sobre un Excel que ya tienes di «Sube un archivo».";
 
 function spoken(sheet, ref) {
@@ -385,6 +405,7 @@ function readAloud(text) {
   const number = (word) => (/^\d+$/.test(word) ? Number(word) : WORDS[word]);
   if (/^(repite|repitelo|repitemelo|otra vez|que dijiste)$/.test(plain)) return lastMessage || "Todavía no he dicho nada.";
   if (/^(ayuda|que puedo decir|que puedo hacer)$/.test(plain)) return HELP;
+  if (/^(cambia|cambiar|otra) (la )?voz$|^cambia de voz$/.test(plain)) return nextVoice();
   if (/^(mas lento|habla mas lento)$/.test(plain)) { rate = Math.max(0.6, rate - 0.2); return "Hablo más lento."; }
   if (/^(mas rapido|habla mas rapido)$/.test(plain)) { rate = Math.min(1.8, rate + 0.2); return "Hablo más rápido."; }
   if (!/^(donde estoy|que hojas hay|cuantas hojas hay|lee|leeme|leme|dime|que hay)\b/.test(plain)) return null;
