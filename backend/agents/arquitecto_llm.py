@@ -95,6 +95,11 @@ Reglas:
 - En "formulas" vienen las celdas que ya tienen fórmula (totales, promedios): no son datos, no las incluyas en los
   rangos de nuevas fórmulas ni de gráficas.
 - Varias acciones en una frase ("escribe la tabla y súmala") van en orden en operations.
+- Una narración de varias filas es una sola solicitud. Conserva todas las filas, las tildes y el orden.
+  "Fila" o "nueva fila" marca un registro. Si falta un valor pregunta por él antes de escribir.
+  No inventes datos. No sobrescribas una tabla existente al crear otra. Usa add_sheet si hace falta.
+  Si piden tabla y gráfica entrega ambas en la misma decisión. Para totales usa SUM y exclúyelos de la gráfica.
+  Si no especifican el tipo usa líneas para series temporales y barras para otras comparaciones.
 - Para operaciones sin un argumento, pon ese campo en null."""
 
 _NULLABLE_STR = {"anyOf": [{"type": "string"}, {"type": "null"}]}

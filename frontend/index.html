@@ -43,6 +43,8 @@
       <fieldset id="controls" disabled>
         <div id="voicebar">
           <button id="microphone" type="button" aria-pressed="false" aria-keyshortcuts="Alt+M">Micrófono</button>
+          <button id="dictate-table" type="button" aria-pressed="false">Dictar tabla</button>
+          <button id="create-chart" type="button">Graficar</button>
           <button id="repeat" type="button">Repetir</button>
           <button id="stop-reading" type="button" aria-keyshortcuts="Escape">Detener lectura</button>
           <button id="help" type="button">Ayuda</button>
@@ -52,6 +54,12 @@
             <option value="dictation">Dictar una frase</option>
           </select>
           <p id="voice-status" role="status">Alt + M activa o pausa el micrófono.</p>
+        </div>
+        <div id="table-capture" hidden>
+          <strong>Dictando tabla</strong>
+          <span id="table-preview"></span>
+          <button id="finish-table" type="button">Fin de tabla</button>
+          <button id="cancel-table" type="button">Cancelar</button>
         </div>
         <div id="formula-bar" aria-label="Barra de fórmulas">
           <span id="cell-ref" aria-label="Celda activa">A1</span>
@@ -77,14 +85,17 @@
       <section aria-labelledby="book-title" id="book" hidden>
         <h2 id="book-title" class="visually-hidden">Contenido del archivo</h2>
         <div class="grid-wrap"><table id="grid"></table></div>
-        <div id="charts"></div>
+        <div id="charts" role="region" aria-label="Gráficas de la hoja"></div>
       </section>
     </main>
     <div id="sheet-tabs-bar"><div id="sheet-tabs" role="group" aria-label="Hojas del libro"></div></div>
     <footer id="statusbar">
       <p id="active"></p>
       <p id="revision" hidden></p>
-      <ul id="details"></ul>
+      <details id="change-log">
+        <summary>Ver cambios y resultados</summary>
+        <ul id="details"></ul>
+      </details>
     </footer>
   </div>
 </body>

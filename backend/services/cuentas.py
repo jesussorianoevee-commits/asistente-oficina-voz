@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import time
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_urlsafe
@@ -23,8 +24,11 @@ class Accounts:
                 " data BLOB NOT NULL, created INTEGER);"
             )
 
+    @contextmanager
     def _db(self):
-        return sqlite3.connect(self.path, timeout=10)
+        # El contexto de SQLite confirma la transacción, pero deja el archivo abierto.
+        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+            yield db
 
     @staticmethod
     def _id(token):

@@ -13,7 +13,13 @@ def narrate(changes, results, artifacts, notes, active, value=None, edited=False
         if any(note.startswith(("Generé", "Deshice", "Ordené")) for note in notes):  # la nota ya dice qué pasó
             cells = []
         sheets = dict.fromkeys(change["sheet"] for change in cells)
-        if cells:
+        headings = [change["after"] for change in cells if change["cell"].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == "1"]
+        if len(sheets) == 1 and len(headings) >= 2 and len(cells) > len(headings) and all(isinstance(h, str) for h in headings):
+            count = sum(c["cell"][1:].isdigit() and c["cell"].startswith("A") and c["cell"] != "A1"
+                        and c["after"] != "Total" for c in cells)
+            messages.append(f"En {cells[0]['sheet']} escribí {count} {'fila' if count == 1 else 'filas'} "
+                            f"de datos con {len(headings)} columnas. {', '.join(headings)}.")
+        elif cells:
             messages.append(f"Escribí {len(cells)} celdas en {', '.join(sheets)}, de {cells[0]['cell']} a {cells[-1]['cell']}.")
     else:
         for change in cells:

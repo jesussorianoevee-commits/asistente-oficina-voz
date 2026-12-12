@@ -77,6 +77,7 @@ export function reader({ extent, row, spoken, columnName, chart, selectSheet }) 
       if (next < 1) return "Ya estás al principio.";
       plain = `lee ${paragraph ? "parrafo" : "fila"} ${next}`;
     }
+    if (/^(?:explica|explicame|describe|interpreta) (?:el |la )?grafic[ao]$/.test(plain)) return chart(shown || active);
     if (!/^(lee|leeme|leme|leer|dime|que hay|que dice)\b/.test(plain)) return null;
     const table = word && /\btabla (?:numero )?(\w+)$/.exec(plain);
     const explicit = /(?:de |en )?(?:la )?hoja (.+)$/.exec(plain);
@@ -100,7 +101,7 @@ export function reader({ extent, row, spoken, columnName, chart, selectSheet }) 
       add(sheet, `${sheet}, ${address}`, spoken(sheet, address) + (formula ? `. Fórmula ${formula}.` : "."), { sheet, cell: address });
       return page(0);
     }
-    if (/\bgraficas?\b/.test(plain)) return chart(sheet);
+    if (/\bgrafic[ao]s?\b/.test(plain)) return chart(sheet);
     const paragraph = /\b(?:parrafo (?:numero )?(\w+)|(\w+) parrafo)$/.exec(plain);
     const line = /\b(?:fila|renglon) (?:numero )?(\w+)$/.exec(target);
     const requestedColumn = /\bcolumna (?:de |del )?(?:la |el |los |las )?(.+)$/.exec(target);

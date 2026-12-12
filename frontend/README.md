@@ -33,6 +33,25 @@ La carpeta queda vinculada durante la visita. La aplicación solo enumera archiv
 
 La copia de Excel reconstruye las celdas y fórmulas compatibles. Puede cambiar el formato y omitir objetos o fórmulas del original. En Word se numeran los párrafos con texto del cuerpo y las tablas principales. Borrar vacía el texto. Las celdas combinadas se pueden consultar. Al sustituir un párrafo completo con varios estilos se puede conservar solo el del primer fragmento. Conserva el original.
 
+## Tablas y gráficas por voz
+
+En **Comando**, di «Crea una tabla de ventas, enero ciento veinte, febrero ochenta y marzo doscientos, con total y gráfica de barras». La tabla y la gráfica se crean juntas. Si ya hay datos, se usa otra hoja. «Deshacer» revierte la solicitud completa.
+
+Para dictar con pausas, di cada frase por separado.
+
+1. «Dictar tabla».
+2. «Columnas mes, ventas y gastos».
+3. «Fila enero 230 160».
+4. «Fila febrero 410 390».
+5. «Fila marzo 380 200 con totales y gráfica de líneas».
+6. «Fin de tabla».
+
+Antes de terminar puedes decir «lee lo dictado», «deshacer» para quitar la última frase o «cancelar». Para separar dos campos de texto, di «coma». El dictado de tabla acepta hasta 1 980 caracteres. El modo **Dictar una frase** sigue escribiendo texto literal.
+
+Si ya hay datos, prueba «grafica esta tabla» o «haz una gráfica de pastel de A1 a B4». El rango incluye una fila de títulos y una columna de categorías. El pastel requiere una serie sin negativos y con algún valor positivo. Si omites el tipo, se usan líneas para fechas, días o meses y barras para otras categorías. Di «lee la gráfica» para escuchar máximos, mínimos y valores. «Descarga el Excel» guarda las fórmulas y gráficas editables.
+
+Para comprobar el flujo local ejecuta `python -m unittest backend.test_tablas` y `node --test frontend/lectura.test.mjs`.
+
 ## Recorrido de integración
 
 1. Iniciar una sesión de demostración.

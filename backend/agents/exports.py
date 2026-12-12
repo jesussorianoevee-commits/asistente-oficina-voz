@@ -44,7 +44,10 @@ def _add_charts(book, charts, workbook):
             chart.dataLabels.showVal = chart.dataLabels.showSerName = chart.dataLabels.showLegendKey = False
         else:
             chart.legend = None if c2 - c1 == 1 else chart.legend  # una sola serie: la leyenda sobra
-            chart.y_axis.scaling.min = 0  # sin esto 210 contra 190 se ve como 10 a 1
+            if not any(type(values.get(f"{get_column_letter(c)}{r}")) in (int, float)
+                       and values[f"{get_column_letter(c)}{r}"] < 0
+                       for c in range(c1 + 1, c2 + 1) for r in range(first, r2+1)):
+                chart.y_axis.scaling.min = 0
         chart.width, chart.height = 16, 9
         sheet.add_chart(chart, spec["anchor"])
 

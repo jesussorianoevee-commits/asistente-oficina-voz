@@ -26,6 +26,7 @@ let shownSheet;
 let changed = new Set();
 let autoMic = false;
 let selecting = false, clarifying = false, dictatingAfterMove = false, autoDownload;
+let tableParts = null;
 const styleCache = new Map();
 
 const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
@@ -110,65 +111,114 @@ function drawBook() {
   }
   byId("grid").replaceChildren(...body);
   byId("charts").replaceChildren(...(book.charts || []).filter((c) => c.sheet === shownSheet)
-    .map((spec) => drawChart(spec, cells)));
+    .map(drawChart));
 }
 
 const CHART_NAMES = { bar: "de barras", line: "de líneas", pie: "circular" };
 const COLORS = ["#145044", "#c2611a", "#4a78b5", "#8a5a9e", "#b0912a"];
 
-function drawChart(spec, cells) {
-  // Vista previa sencilla en SVG; el archivo de Excel lleva la gráfica real de openpyxl.
-  const [start, end] = spec.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+function chartData(spec) {
+  const cells = book.sheets[spec.sheet];
+  const [start, end] = spec.data.split(":").map(ref => /^([A-Z]+)(\d+)$/.exec(ref));
   const cols = [], rows = [];
   for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
   for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
-  // Sin renglón de encabezados (el primero ya trae números): todos los renglones son datos.
-  const header = !cols.slice(1).some((c) => typeof cells[c + rows[0]] === "number");
+  const header = !cols.slice(1).some(c => typeof cells[c + rows[0]] === "number");
   const dataRows = header ? rows.slice(1) : rows;
-  const labels = dataRows.map((r) => String(cells[cols[0] + r] ?? ""));
-  const series = cols.slice(1).map((c) => ({
+  const labels = dataRows.map(r => String(cells[cols[0] + r] ?? `Fila ${r}`));
+  const series = cols.slice(1).map(c => ({
     name: header ? String(cells[c + rows[0]] ?? c) : c,
-    values: dataRows.map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+    refs: dataRows.map(r => c + r),
+    values: dataRows.map(r => typeof cells[c + r] === "number" ? cells[c + r] : null),
   }));
-  const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
+  return { labels, series };
+}
+
+function drawChart(spec) {
+  const { labels, series } = chartData(spec);
+  const W = 480, H = 252, pad = 56;
+  const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`);
-  const el = (tag, attrs, text) => {
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("aria-hidden", "true");
+  function el(tag, attrs, text, title) {
     const node = document.createElementNS(ns, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     if (text !== undefined) node.textContent = text;
+    if (title) {
+      const tip = document.createElementNS(ns, "title");
+      tip.textContent = title;
+      node.append(tip);
+    }
     svg.append(node);
-  };
-  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  }
+  const figure = document.createElement("figure");
+  const caption = document.createElement("figcaption");
+  caption.textContent = spec.title || `Gráfica ${CHART_NAMES[spec.type]}`;
+  const legend = document.createElement("ul");
+  figure.append(caption, svg, legend);
+  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}. ${caption.textContent}`);
+  function key(text, i) {
+    const li = document.createElement("li");
+    li.style.setProperty("--series", COLORS[i % COLORS.length]);
+    li.textContent = text;
+    legend.append(li);
+  }
   if (spec.type === "pie") {
-    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0);
     let angle = -Math.PI / 2;
+    const x = W / 2, y = H / 2, r = 113;
     series[0].values.forEach((v, i) => {
-      const next = angle + (Math.max(0, v) / total) * 2 * Math.PI;
-      const p = (a) => `${W / 2 + 90 * Math.cos(a)} ${H / 2 + 90 * Math.sin(a)}`;
-      el("path", { d: `M${W / 2} ${H / 2} L${p(angle)} A90 90 0 ${next - angle > Math.PI ? 1 : 0} 1 ${p(next)} Z`, fill: COLORS[i % COLORS.length] });
-      el("text", { x: W - 10, y: 20 + i * 18, "text-anchor": "end", fill: COLORS[i % COLORS.length] }, `${labels[i]}: ${v}`);
+      const fraction = total ? Math.max(0, v) / total : 0;
+      const next = angle + fraction * 2 * Math.PI;
+      const point = a => `${x + r * Math.cos(a)} ${y + r * Math.sin(a)}`;
+      const label = `${labels[i]} · ${showValue(v)} (${NUMBER.format(100*fraction)} %)`;
+      const fill = COLORS[i % COLORS.length];
+      if (fraction === 1) el("circle", { cx: x, cy: y, r, fill }, undefined, label);
+      else if (fraction) el("path", { d: `M${x} ${y} L${point(angle)} A${r} ${r} 0 ${fraction > .5 ? 1 : 0} 1 ${point(next)} Z`, fill, stroke: "#fff" }, undefined, label);
+      key(label, i);
       angle = next;
     });
   } else {
-    const step = (W - 2 * pad) / Math.max(1, labels.length);
-    const y = (v) => H - pad - (v / max) * (H - 2 * pad);
-    el("line", { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: "#60796d" });
+    const values = series.flatMap(s => s.values).filter(v => v !== null);
+    const min = Math.min(0, ...values), max = Math.max(0, ...values) || (min === 0 ? 1 : 0);
+    const step = (W - pad - 12) / Math.max(1, labels.length);
+    const y = v => H - 38 - (v - min) / (max - min) * (H - 64);
+    const x = i => pad + (i + .5) * step;
+    const compact = new Intl.NumberFormat("es-MX", {notation:"compact", maximumFractionDigits:1});
+    for (let n = 0; n <= 4; n++) {
+      const v = min + (max-min) * n / 4;
+      el("line", { x1:pad, x2:W-8, y1:y(v), y2:y(v), stroke:"#d9e5e0" });
+      el("text", { x:pad-7, y:y(v)+4, "text-anchor":"end" }, compact.format(v));
+    }
+    el("line", { x1:pad, x2:W-8, y1:y(0), y2:y(0), stroke:"#61796d" });
     series.forEach((s, k) => {
-      if (spec.type === "bar") {
-        const w = (step * 0.7) / series.length;
-        s.values.forEach((v, i) => el("rect", { x: pad + i * step + step * 0.15 + k * w, y: y(v), width: w, height: H - pad - y(v), fill: COLORS[k % COLORS.length] }));
-      } else {
-        el("polyline", { points: s.values.map((v, i) => `${pad + i * step + step / 2},${y(v)}`).join(" "), fill: "none", stroke: COLORS[k % COLORS.length], "stroke-width": 3 });
-      }
+      const color = COLORS[k % COLORS.length];
+      key(s.name, k);
+      const w = .72 * step / series.length;
+      s.values.forEach((v, i) => {
+        if (v === null) return;
+        const title = `${labels[i]}, ${s.name}, ${showValue(v)}`;
+        const cx = x(i) + (spec.type === "bar" ? (k - (series.length-1)/2)*w : 0);
+        if (spec.type === "bar") {
+          el("rect", { x:cx-w*.46, y:Math.min(y(v),y(0)), width:w*.92, height:Math.abs(y(0)-y(v)), rx:2, fill:color }, undefined, title);
+        } else {
+          if (i > 0 && s.values[i-1] !== null) el("line", { x1:x(i-1), y1:y(s.values[i-1]), x2:cx, y2:y(v), stroke:color, "stroke-width":3 });
+          el("circle", { cx, cy:y(v), r:4, fill:color }, undefined, title);
+        }
+        if (series.length === 1 && step > 58) el("text", { x:cx, y:y(v)+(v<0?16:-9), "text-anchor":"middle" }, compact.format(v));
+      });
     });
-    labels.forEach((label, i) => el("text", { x: pad + i * step + step / 2, y: H - pad + 16, "text-anchor": "middle" }, label));
+    labels.forEach((label, i) => {
+      if (i % Math.ceil(labels.length/6) === 0) el("text", { x:x(i), y:H-5, "text-anchor":"middle" },
+        label.length > 9 ? label.slice(0,8)+"…" : label, label);
+    });
   }
-  el("text", { x: W / 2, y: H + 22, "text-anchor": "middle", "font-weight": 650 },
-    spec.title || `Gráfica ${CHART_NAMES[spec.type]}`);
-  const figure = document.createElement("figure");
-  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
-  figure.append(svg);
+  const read = document.createElement("button");
+  read.type = "button";
+  read.textContent = "Escuchar gráfica";
+  read.addEventListener("click", () => announce(chartSpeech(spec)));
+  caption.append(read);
   return figure;
 }
 
@@ -192,7 +242,10 @@ async function refreshBook(changes = []) {
       session.revision = book.revision;
       showRevision();
     }
-    changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
+    // Una tabla nueva se distingue por sus encabezados. Resaltar todo oculta el foco.
+    const highlight = changes.length > 4 && changes.some(c => c.cell === "A1" && c.before == null)
+      ? [] : changes;
+    changed = new Set(highlight.map(({ sheet, cell }) => `${sheet}!${cell}`));
     // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
     const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
     if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
@@ -206,13 +259,20 @@ async function refreshBook(changes = []) {
 
 function updateControls() {
   byId("controls").disabled = !session;
-  uploadButton.disabled = byId("folder-button").disabled = !session || busy || Boolean(pending);
+  const blocked = busy || Boolean(pending) || picker.confirming();
+  const capturing = tableParts !== null;
+  uploadButton.disabled = byId("folder-button").disabled = !session || busy || Boolean(pending) || capturing;
+  byId("dictate-table").disabled = blocked || book?.kind === "word" || byId("mode").value === "dictation";
+  byId("dictate-table").setAttribute("aria-pressed", String(capturing));
+  byId("create-chart").disabled = blocked || capturing || book?.kind === "word" || byId("mode").value === "dictation";
+  byId("table-capture").hidden = !capturing;
+  byId("table-preview").textContent = tableParts?.join(" ") || "Di los encabezados y las filas. Termina con «fin de tabla».";
   byId("change-mode").disabled = busy;
   byId("confirm-file").hidden = byId("cancel-file").hidden = !picker.confirming();
   byId("send").disabled = busy || Boolean(pending);
-  byId("mode").disabled = busy || picker.confirming();
+  byId("mode").disabled = busy || picker.confirming() || capturing;
   retry.hidden = !pending || busy;
-  for (const control of sessionForm.elements) control.disabled = busy;
+  for (const control of sessionForm.elements) control.disabled = busy || capturing;
   microphone.setAttribute("aria-pressed", String(handsFree));
 }
 
@@ -430,6 +490,9 @@ async function send() {
     }
     dictatingAfterMove = false;
     if (dictated) message += " Volviste al modo de comandos.";
+    if (result.status === "ok" && result.changes.some(c => c.chart) && !message.includes("Deshice")) {
+      message += " Di «lee la gráfica» para escuchar los valores.";
+    }
     if (clarifying && !message.includes("cancelar")) message += " También puedes decir «cancelar».";
     else if (result.changes.length && accountMode === "visual" && !message.includes("Deshice")) {
       message += " Para revertirlo di «deshacer».";
@@ -480,7 +543,7 @@ function readRow(sheet, r, cols) {
 function help() {
   const edit = book?.kind === "word"
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
-    : "Di «lee la fila dos», «lee la celda be dos», «cambia be dos a veinte» o «suma la columna B».";
+    : "Di «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
     " Para localizar texto di «busca» y una palabra. Di «lee todo de corrido», «sigue», «repite», «dónde estoy», «deshacer» o «descarga una copia». Escape interrumpe la lectura.";
 }
@@ -494,19 +557,26 @@ function readAloud(plain) {
   return reading.read(plain, book, shownSheet);
 }
 
+function chartSpeech(chart) {
+  const { labels, series } = chartData(chart);
+  const parts = [`Gráfica ${CHART_NAMES[chart.type]}${chart.title ? ", " + chart.title : ""}.`];
+  for (const s of series) {
+    const values = s.values.filter(v => v !== null);
+    if (!values.length) continue;
+    const high = s.values.indexOf(Math.max(...values)), low = s.values.indexOf(Math.min(...values));
+    const say = i => `${labels[i]}, ${spoken(chart.sheet, s.refs[i])}`;
+    const range = high === low ? "Todos los valores son iguales." :
+      `Máximo en ${say(high)}. Mínimo en ${say(low)}.`;
+    parts.push(`${s.name}. ${range}`);
+    parts.push(labels.map((label, i) => say(i)).join(". ") + ".");
+  }
+  return parts.join(" ");
+}
+
 function readChart(sheet) {
-    const charts = book.charts.filter((chart) => chart.sheet === sheet);
-    if (!charts.length) return `La hoja ${sheet} no tiene gráficas.`;
-    return charts.map((chart) => {
-      const [start, end] = chart.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
-      const parts = [];
-      for (let r = Number(start[2]); r <= Number(end[2]); r++) {
-        const label = book.sheets[sheet]?.[start[1] + r];
-        const value = book.sheets[sheet]?.[end[1] + r];
-        if (typeof value === "number") parts.push(`${label ?? `fila ${r}`}: ${spoken(sheet, end[1] + r)}`);
-      }
-      return `Gráfica ${CHART_NAMES[chart.type]}${chart.title ? `, ${chart.title}` : ""}. ${parts.join(", ")}.`;
-    }).join(" ");
+  const charts = book.charts.filter(chart => chart.sheet === sheet);
+  if (!charts.length) return `La hoja ${sheet} no tiene gráficas. Di «grafica esta tabla».`;
+  return charts.map(chartSpeech).join(" ");
 }
 
 const reading = reader({
@@ -539,6 +609,54 @@ function address({sheet, cell}) {
   return `${cell} de la hoja ${sheet}`;
 }
 
+// A diferencia del dictado literal, una tabla se mantiene en la pestaña hasta «fin de tabla».
+function captureTable(value, plain) {
+  if (tableParts === null) {
+    if (!/^(?:modo tabla|(?:inicia |empezar )?(?:dictar|dicta|dictado de) (?:una )?tabla)$/.test(plain)) return false;
+    if (book?.kind === "word") {
+      announce("Para crear una tabla de Excel abre una hoja en blanco.");
+      return true;
+    }
+    tableParts = [];
+    announce("Di las columnas y las filas. Por ejemplo, producto y precio, fila pan diez, fila leche veinte. Puedes hacer pausas. Al terminar di «fin de tabla» o «cancelar».");
+    return true;
+  }
+  if (/^(?:cancela|cancelar)(?: tabla| el dictado)?$/.test(plain)) {
+    tableParts = null;
+    announce("Dictado cancelado. No cambié la hoja.");
+    return true;
+  }
+  if (/^(?:deshacer|borra la ultima frase|quita lo ultimo)$/.test(plain)) {
+    const last = tableParts.pop();
+    announce(last ? "Quité la frase " + last : "Todavía no hay datos.");
+    return true;
+  }
+  if (/^(?:repite|lee lo dictado)$/.test(plain)) {
+    announce(tableParts.join(". ") || "Todavía no hay datos. Empieza con los encabezados.");
+    return true;
+  }
+  const end = /(?:^|\s)(?:fin de (?:la )?tabla|termina(?:r)? (?:la )?tabla|listo)[.!?, ]*$/i.exec(value);
+  const part = value.slice(0, end?.index).trim().replace(/[.!?]+$/, "");
+  const joined = [...tableParts, part].join(" ").trim();
+  if (joined.length > 1980) {
+    announce("Se alcanzó el límite de la orden. Omití la última frase. Di «fin de tabla» o «deshacer».");
+    return true;
+  }
+  if (part) tableParts.push(part);
+  if (end && joined) {
+    tableParts = null;
+    updateControls();
+    submit(/^.*\btabla\b/i.test(joined) ? joined : "Crea una tabla " + joined);
+  } else if (end) {
+    announce("Todavía no hay datos. Di los encabezados y las filas o «cancelar».");
+  } else {
+    updateControls();
+    byId("status").textContent = "Frase recibida. Continúa o di «fin de tabla».";
+    listen();
+  }
+  return true;
+}
+
 function submit(value, voice = false) {
   if (!session || busy || pending || selecting || !value.trim()) return;
   const mode = byId("mode").value;
@@ -548,6 +666,11 @@ function submit(value, voice = false) {
     if (/^(pausa|apaga|deten|desactiva)(?: el)? microfono$/.test(plain)) {
       stopVoice("Micrófono pausado.");
       return announce("Micrófono pausado. Pulsa Alt y M para reactivarlo.");
+    }
+    if (!picker.confirming() && captureTable(value, plain)) return;
+    if (book && shownSheet !== book.active.sheet &&
+        /^(?:(?:haz|crea|agrega) (?:una? )?)?(?:grafic[ao]|grafica esta tabla|graficala)(?: de (?:barras|lineas|pastel)| circular)?$/.test(plain)) {
+      value += " de la hoja " + shownSheet;
     }
     if (/^(activa|enciende|desactiva|apaga) (?:la )?(?:voz|lectura|guia)$/.test(plain)) {
       byId("narration").checked = /^(activa|enciende)/.test(plain);
@@ -676,6 +799,7 @@ async function openFile(item) {
 }
 
 function resetDocument() {
+  tableParts = null;
   files.clear();
   reading.reset();
   picker.clear();
@@ -722,7 +846,7 @@ sessionForm.addEventListener("submit", async (event) => {
     await refreshBook();
     if (accountMode === "visual") {
       if (!autoMic && recognition) message += " Pulsa Alt y M para activar el micrófono.";
-      message += " Di «sube archivo», «vincula una carpeta» o «ayuda». Escape detiene la lectura.";
+      message += " Di «dictar tabla», «sube archivo» o «ayuda». Escape detiene la lectura.";
     }
   } catch {
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
@@ -767,7 +891,9 @@ if (recognition) {
     }
     if (!handsFree || busy || pending) return;
     voiceDetected = true;
-    transcript.value = event.results[event.resultIndex][0].transcript;
+    transcript.value = Array.from(event.results).slice(event.resultIndex)
+      .filter(result => result.isFinal !== false).map(result => result[0].transcript.trim()).join(" ");
+    if (!transcript.value) return;
     submit(transcript.value, true);
   };
   recognition.onerror = ({ error }) => {
@@ -915,6 +1041,14 @@ document.addEventListener("keydown", (event) => {
 byId("repeat").addEventListener("click", () => announce(lastMessage || help()));
 byId("stop-reading").addEventListener("click", interrupt);
 byId("help").addEventListener("click", () => announce(help()));
+byId("mode").addEventListener("change", updateControls);
+byId("dictate-table").addEventListener("click", () => {
+  if (tableParts === null && recognition) handsFree = true;
+  submit(tableParts === null ? "dictar tabla" : "fin de tabla");
+});
+byId("finish-table").addEventListener("click", () => submit("fin de tabla"));
+byId("cancel-table").addEventListener("click", () => submit("cancelar"));
+byId("create-chart").addEventListener("click", () => submit("Grafica esta tabla"));
 byId("confirm-file").addEventListener("click", () => picker.handle("si", false));
 byId("cancel-file").addEventListener("click", () => picker.handle("cancelar", false));
 byId("narration").addEventListener("change", () => {

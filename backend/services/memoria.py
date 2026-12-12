@@ -7,6 +7,7 @@ from threading import Lock
 
 from ..agents.arquitecto import normalize, upload_hint
 from ..agents.edicion import plan_edit
+from ..agents.tablas import plan_table
 from ..agents.word import plan_word, validate_word
 from ..agents.arquitecto_llm import PlannerUnavailable, plan
 from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
@@ -156,6 +157,8 @@ class Memory:
             if command:
                 if session.book.word_source:
                     planned = plan_word(transcript, session.book, session.clarification)
+                else:
+                    planned = plan_table(transcript, session.book, session.clarification)
                 # La demo resuelve metas entre dos hojas y conserva sus aclaraciones por sucursal.
                 context = normalize(session.clarification or transcript)
                 demo_target = (session.demo and search(r"\b(?:metas?|ventas?|presupuesto)\b", context)
