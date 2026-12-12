@@ -55,9 +55,35 @@ PROFILES = [
      "Empleado,Área,Horas,Importe", [
          ["Ana", "Ventas", 8, 500], ["Luis", "Taller", 6, 450], ["Rosa", "Taller", 8, 600]]),
 ]
-AREA = ("¿Qué necesitas organizar? Di MRO, mantenimiento, producción, inventario, compras, "
-        "contabilidad, finanzas, ventas, cobranza, CRM, leads, proyectos o personal. "
+AREA = ("¿Qué necesitas organizar? Di, por ejemplo, «MRO», «ventas» o «¿qué plantillas hay?». "
         "También puedes decir «columnas» y tus títulos separados por la palabra coma.")
+CATALOG = re.compile(
+    r"(?:por favor )?(?:(?:dime|muestrame|ensename|lee(?:me)?|lista(?:me)?|enumera(?:me)?|"
+    r"quiero (?:ver|conocer|escuchar)|ver) )?(?:(?:que|cuales son|cuantas|que tipos de) )?"
+    r"(?:(?:la |el )?(?:lista|catalogo|listado) de )?(?:todas )?(?:las |tus )?plantillas"
+    r"(?: de excel)?(?: (?:hay|tienes|tienen|manejas|puedo usar|estan disponibles|disponibles))?"
+    r"(?: disponibles)?(?: por favor)?"
+)
+
+
+def catalog_text(word=False):
+    names = ". ".join(f"{i}, {p[0]}" for i, p in enumerate(PROFILES, 1))
+    hint = ("Para usar una, guarda tu Word y abre una hoja en blanco." if word else
+            "Elige por nombre o número. Por ejemplo, di «MRO» o «la uno».")
+    return f"Tengo {len(PROFILES)} plantillas de Excel. {names}. {hint}"
+
+
+def catalog_choice(words):
+    """Después de oír la lista, un número o un nombre breve selecciona un perfil."""
+    choice = re.sub(r"^(?:quiero |elijo |prefiero |usa |dame )?(?:la |el )?(?:plantilla |opcion )?"
+                    r"(?:numero |de )?", "", words.removesuffix(" por favor"))
+    ordinals = ("primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "septima",
+                "octava", "novena", "decima", "undecima", "duodecima", "decimotercera")
+    number = ordinals.index(choice) + 1 if choice in ordinals else _number(choice)
+    if type(number) is int:
+        return PROFILES[number - 1][0] if 1 <= number <= len(PROFILES) else ""
+    return next((name for name, aliases, *_ in PROFILES
+                 if re.fullmatch(rf"(?:{aliases})(?: industrial)?", choice)), None)
 AGGREGATES = {"sum": r"suma(?:r|me|tor[ií]a)?|total(?:es)?", "average": r"promedi[oa]r?|media",
               "count": r"cuenta(?:me)?|contar|conteo|cuantos?|numero de|recuento",
               "min": r"minimo|menor", "max": r"maximo|mayor"}
@@ -170,6 +196,12 @@ def _options(g, words):
         g.measure = g.group
 
 
+def _numeric_columns(g):
+    sample = g.rows or next((p[3] for p in PROFILES if p[0] == g.area), [])
+    return [i for i in range(len(g.headers)) if i != g.group and
+            (not sample or all(type(r[i]) in (int, float) for r in sample))]
+
+
 def guide_table(book, transcript, pending):
     """Devuelve el plan y, solo cuando falten datos, el contexto del próximo turno."""
     raw = " ".join(transcript.split()).strip(" .!?¿¡")
@@ -178,7 +210,7 @@ def guide_table(book, transcript, pending):
     source = next((p.source for p in book.pivots if p.target == active), active)
     if re.match(ADD, words) and book.sheets[source] and not pending:
         return _append(book, raw, source), None
-    start = re.match(_START + r"(tabla dinamica|tabla pivote|pivot table|plantilla|formato|tabla|excel)\b", words)
+    start = re.match(_START + r"(tabla dinamica|tabla pivote|pivot table|dinamica|plantilla|formato|tabla|excel)\b", words)
     subject = re.split(r"\b(?:por|segun|con grafica|de la hoja|fila)\b", words.removeprefix("por favor"), maxsplit=1)[0]
     profile = next((p for p in PROFILES if re.search(rf"\b(?:{p[1]})\b", subject)), None)
     if pending is None and not start and profile and re.fullmatch(_START + rf"(?:{profile[1]})(?: industrial)?", words):
@@ -186,7 +218,7 @@ def guide_table(book, transcript, pending):
     if pending is None or start and start[1] in ("tabla dinamica", "plantilla"):
         if not start:
             return None, None
-        dynamic = start[1] in ("tabla dinamica", "tabla pivote", "pivot table")
+        dynamic = start[1] in ("tabla dinamica", "tabla pivote", "pivot table", "dinamica")
         if not dynamic and start[1] != "plantilla":
             if not profile or re.search(r"\b(?:fila|datos|columnas|encabezados)\b|\d", words):
                 return None, None
@@ -249,10 +281,18 @@ def guide_table(book, transcript, pending):
         if g.group is None:
             return ask("group", f"Para organizar los datos de {g.source or g.area}, tengo estas columnas. "
                                 f"{headings}. ¿Cómo quieres agruparlos? Por ejemplo, «por {g.headers[0]}».")
+        columns = _numeric_columns(g)
+        if g.stage == "suggest_sum" and words in ("si", "si por favor", "claro", "adelante", "correcto"):
+            g.operation, g.measure = "sum", columns[0]
+        if len(columns) == 1 and g.operation and g.measure is None:
+            # «Suma» basta con una sola cifra posible. No sustituir un nombre desconocido.
+            if re.fullmatch(rf"(?:(?:la|el) )?(?:{AGGREGATES[g.operation]})(?: por favor)?", words):
+                g.measure = columns[0]
         if not g.operation or g.measure is None:
-            sample = g.rows or next((p[3] for p in PROFILES if p[0] == g.area), [])
-            numeric = [h for i, h in enumerate(g.headers) if i != g.group and
-                       (not sample or all(type(r[i]) in (int, float) for r in sample))]
+            numeric = [g.headers[i] for i in columns]
+            if len(numeric) == 1 and not g.operation and g.measure in (None, columns[0]):
+                return ask("suggest_sum", f"¿Quieres que sume {numeric[0]} por {g.headers[g.group]}? "
+                           "Di «sí» o pide otro cálculo, como «promedio» o «cuenta registros».")
             if numeric:
                 fields = ", ".join(numeric[:-1]) + " o " + numeric[-1] if len(numeric) > 1 else numeric[0]
                 return ask("measure", f"De acuerdo, por {g.headers[g.group]}. ¿Qué quieres calcular? "
@@ -275,7 +315,8 @@ def guide_table(book, transcript, pending):
         ops.append(op("go_to", sheet=source, cell="A1"))
     note = "Usé datos ficticios de ejemplo." if g.example else ""
     if not g.dynamic or empty:
-        return Answer(ops, note=(note + f" Columnas de {source}. {headings}. Di «agrega fila» y separa los valores con la palabra coma.").strip()), None
+        details = "" if g.rows else f"Columnas de {source}. {headings}. "
+        return Answer(ops, note=(note + " " + details + "Di «agrega fila» y separa los valores con la palabra coma.").strip()), None
     target = _available(book, "Dinámica", source)
     spec = Pivot(source, target, g.group, g.measure, g.operation)
     try:

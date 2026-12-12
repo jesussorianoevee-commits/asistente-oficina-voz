@@ -100,16 +100,23 @@ def refresh(book, new, notes):
             if chart["sheet"] == spec.target and chart["data"] == f"A1:B{len(old)//2-1}":
                 chart["data"] = f"A1:B{end-1}"
         action = "Generé la tabla" if spec == new else "Actualicé la tabla"
-        total = round(cells[f"B{end}"], 6)
-        total = int(total) if int(total) == total else total
+        total = _spoken_value(cells[f"B{end}"])
         metric = {"sum": "La suma total", "average": "El promedio general", "min": "El mínimo",
                   "max": "El máximo", "count": "El número de registros"}[spec.operation]
         subject = "" if spec.operation == "count" else f" de {headers[spec.measure]}"
+        detail = ""
+        if 2 <= end - 2 <= 3:
+            detail = "".join(f" {cells[f'A{i}']}, {_spoken_value(cells[f'B{i}'])}." for i in range(2, end))
         notes.append(f"{action} {spec.target} con los datos de {spec.source}. "
-                     f"Al agrupar por {cells['A1']}, encontré {end-2} {'grupo' if end == 3 else 'grupos'}. "
+                     f"Al agrupar por {cells['A1']}, encontré {end-2} {'grupo' if end == 3 else 'grupos'}.{detail} "
                      f"{metric}{subject} es {total}.")
         if spec == new:
             notes.append("Di «lee la tabla», «agrega fila» o «descarga Excel».")
+
+
+def _spoken_value(number):
+    rounded = round(number, 6)
+    return int(rounded) if rounded == int(rounded) else rounded
 
 
 def add_native_pivot(workbook, spec, number, sheets, caches):

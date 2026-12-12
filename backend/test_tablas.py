@@ -157,6 +157,60 @@ class TablasPorVoz(unittest.TestCase):
         self.say("tabla dinámica por almacén suma existencia")
         self.assertEqual(self.book()["sheets"]["Dinámica"]["B2"], 12)
 
+    def test_catalogo_numerado_sin_cambios_ni_modelo(self):
+        from .agents.plantillas import PROFILES
+        before = self.book()
+        with patch("backend.services.memoria.plan", side_effect=AssertionError("No se requiere modelo")):
+            for text in ("¿Qué plantillas hay?", "Plantillas", "Muéstrame las plantillas disponibles",
+                         "¿Cuáles son las plantillas?", "Lista de plantillas", "¿Qué plantillas tienes?"):
+                result = self.say(text)
+                for i, profile in enumerate(PROFILES, 1):
+                    self.assertIn(f"{i}, {profile[0]}.", result["speech"])
+            self.assertIn("Ese número", self.say("la catorce")["speech"])
+            proposal = self.say("la uno", "needs_clarification")
+            self.assertIn("Refacción, Almacén, Existencia, Mínimo, Costo", proposal["question"])
+            self.assertEqual(self.book(), before)
+            self.say("ejemplo")
+            self.assertEqual(self.book()["sheets"]["MRO"]["A2"], "Filtro")
+            self.say("Plantillas")
+            self.assertIn("CRM", self.say("la de CRM", "needs_clarification")["speech"])
+            self.say("cancelar")
+            self.say("Plantillas")
+            self.assertIn("Contabilidad", self.say("la tercera", "needs_clarification")["speech"])
+            self.say("cancelar")
+            self.assertEqual(self.book()["revision"], 1)
+
+    def test_catalogo_en_medio_de_dinamica_y_dictado_literal(self):
+        self.say("Tabla dinámica", "needs_clarification")
+        self.say("¿Qué plantillas hay?", "needs_clarification")
+        self.say("la número dos", "needs_clarification")
+        question = self.say("por equipo", "needs_clarification")
+        self.assertIn("Horas o Costo", question["speech"])
+        self.say("suma", "needs_clarification")
+        self.say("Costo", "needs_clarification")
+        self.say("ejemplo")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 1900)
+        self.say("deshacer")
+        self.say("¿Qué plantillas hay?", mode="dictation")
+        self.assertEqual(self.book()["sheets"]["Hoja1"]["A1"], "¿Qué plantillas hay?")
+
+    def test_sucursal_acepta_respuestas_breves_y_conserva_pregunta(self):
+        self.say("Tabla con columnas Sucursal y Ventas fila Centro 120 fila Centro 80 fila Norte 90 fila Norte 60")
+        for answer, values in (("sí", [200, 150, 350]), ("suma", [200, 150, 350]),
+                               ("suma Ventas", [200, 150, 350]), ("promedio", [100, 75, 87.5]),
+                               ("cuenta registros", [2, 2, 4])):
+            with self.subTest(answer=answer):
+                proposal = self.say("Haz la dinámica por sucursal", "needs_clarification")
+                self.assertIn("¿Quieres que sume Ventas por Sucursal?", proposal["question"])
+                self.say("¿Qué plantillas hay?", "needs_clarification")
+                result = self.say(answer)
+                cells = self.book()["sheets"]["Dinámica"]
+                self.assertEqual([cells[ref] for ref in ("B2", "B3", "B4")], values)
+                self.assertIn(f"Centro, {values[0]}. Norte, {values[1]}.", result["speech"])
+                self.say("deshacer")
+        self.say("Tabla dinámica por sucursal, suma ventas")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 350)
+
     def test_total_original_no_se_duplica_y_dictado_literal(self):
         self.say("Tabla de ventas enero 100 febrero 200 con total")
         self.say("Tabla dinámica por mes suma ventas")

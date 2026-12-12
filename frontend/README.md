@@ -43,6 +43,10 @@ La copia de Excel reconstruye las celdas y fórmulas compatibles. Puede cambiar 
 
 ## Tablas y gráficas por voz
 
+Di «¿qué plantillas hay?» o pulsa **Plantillas**. Elige una por nombre o número, por ejemplo «MRO» o «la uno». Escucha los títulos antes de decir «sí» para crear la hoja vacía, «ejemplo» para practicar con datos ficticios o «cancelar». Consultar la lista no modifica el archivo.
+
+Si ya tienes las columnas Sucursal y Ventas, di «haz la dinámica por sucursal». Cuando Ventas sea la única columna numérica disponible, el asistente te propondrá sumarla. Puedes responder «sí», «suma», «promedio» o «cuenta registros». Si hay varias columnas numéricas, indica cuál quieres usar. Para resolverlo de una vez, di «tabla dinámica por sucursal, suma ventas».
+
 En **Comando**, di «Crea una tabla de ventas, enero ciento veinte, febrero ochenta y marzo doscientos, con total y gráfica de barras». La tabla y la gráfica se crean juntas. Si ya hay datos, se usa otra hoja. «Deshacer» revierte la solicitud completa.
 
 Para dictar con pausas, di cada frase por separado.

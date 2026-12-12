@@ -268,6 +268,7 @@ function updateControls() {
   byId("dictate-table").setAttribute("aria-pressed", String(capturing));
   byId("create-chart").disabled = blocked || capturing || book?.kind === "word" || byId("mode").value === "dictation";
   byId("pivot-table").disabled = byId("create-chart").disabled || clarifying;
+  byId("templates").disabled = byId("create-chart").disabled;
   byId("table-capture").hidden = !capturing;
   byId("table-preview").textContent = tableParts?.join(" ") || "Di los encabezados y las filas. Termina con «fin de tabla».";
   byId("change-mode").disabled = busy;
@@ -611,7 +612,7 @@ function readRow(sheet, r, cols) {
 function help() {
   const edit = book?.kind === "word"
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
-    : "Di «tabla dinámica» para resumir datos o «plantilla de MRO» para empezar. También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
+    : "Pregunta «¿qué plantillas hay?» y elige por nombre o número. Para resumir datos di «tabla dinámica por sucursal, suma ventas». También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
     " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer» o «descarga una copia». Escape detiene la lectura.";
 }
@@ -919,7 +920,7 @@ sessionForm.addEventListener("submit", async (event) => {
     await refreshBook();
     if (accountMode === "visual") {
       if (!autoMic && recognition) message += " Pulsa Alt y M para activar el micrófono.";
-      message += " ¿Qué quieres hacer? Puedes decir «dictar tabla», «sube archivo» o «ayuda».";
+      message += " ¿Qué quieres hacer? Puedes decir «plantillas», «dictar tabla», «sube archivo» o «ayuda».";
     }
   } catch {
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
@@ -1124,6 +1125,7 @@ byId("finish-table").addEventListener("click", () => submit("fin de tabla"));
 byId("cancel-table").addEventListener("click", () => submit("cancelar"));
 byId("create-chart").addEventListener("click", () => submit("Grafica esta tabla"));
 byId("pivot-table").addEventListener("click", () => submit("Tabla dinámica"));
+byId("templates").addEventListener("click", () => submit("¿Qué plantillas hay?"));
 byId("confirm-file").addEventListener("click", () => picker.handle("si", false));
 byId("cancel-file").addEventListener("click", () => picker.handle("cancelar", false));
 byId("narration").addEventListener("change", () => {
