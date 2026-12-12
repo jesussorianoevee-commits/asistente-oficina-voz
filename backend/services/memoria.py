@@ -8,6 +8,8 @@ from threading import Lock
 from ..agents.arquitecto import normalize, upload_hint
 from ..agents.edicion import plan_edit
 from ..agents.tablas import plan_table
+from ..agents.plantillas import Guide, guide_table
+from ..agents.dinamicas import refresh
 from ..agents.word import plan_word, validate_word
 from ..agents.arquitecto_llm import PlannerUnavailable, plan
 from ..agents.constructor import CommandError, blank_workbook, changes_between, demo_workbook, execute
@@ -22,6 +24,7 @@ class Session:
     demo: bool = True
     revision: int = 0
     clarification: str | None = None
+    guide: Guide | None = None
     history: list = field(default_factory=list)
     requests: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
@@ -90,6 +93,7 @@ class Memory:
             return error_response(None, "BAD_REQUEST", str(error), session)
         with session.lock:
             session.book, session.history, session.clarification = book, [], None
+            session.guide = None
             session.demo = False
             session.revision += 1
             return {"schema_version": 1, "status": "ok", "revision": session.revision,
@@ -145,6 +149,7 @@ class Memory:
         command = body["mode"] == "command"
         if command and normalize(transcript) in {"cancelar", "cancela", "no", "olvidalo"}:
             session.clarification = None
+            session.guide = None
             return envelope(request_id, session.revision, session.book.active,
                             speech="Cancelado. No cambié el archivo."), 200
         hint = upload_hint(transcript) if command and not search(
@@ -154,11 +159,16 @@ class Memory:
             return envelope(request_id, session.revision, session.book.active, speech=hint), 200
         try:
             planned = None
+            guided = None
             if command:
                 if session.book.word_source:
                     planned = plan_word(transcript, session.book, session.clarification)
                 else:
-                    planned = plan_table(transcript, session.book, session.clarification)
+                    guided, session.guide = guide_table(session.book, transcript, session.guide)
+                    if guided:
+                        planned = guided.operations, guided.question
+                    else:
+                        planned = plan_table(transcript, session.book, session.clarification)
                 # La demo resuelve metas entre dos hojas y conserva sus aclaraciones por sucursal.
                 context = normalize(session.clarification or transcript)
                 demo_target = (session.demo and search(r"\b(?:metas?|ventas?|presupuesto)\b", context)
@@ -182,14 +192,23 @@ class Memory:
                 question = ("Prueba «lee el documento» o «agrega un párrafo» y tu texto."
                             if session.book.word_source else "Indica la celda y el valor. Por ejemplo, «cambia be dos a veinte».")
             # Acumula: "Cambia la meta" -> "a ciento diez" -> "Centro" no pierde el hilo.
-            session.clarification = (f"{session.clarification} {transcript}"
-                                     if session.clarification and planned is None else transcript)
+            session.clarification = None if guided else (
+                f"{session.clarification} {transcript}" if session.clarification and planned is None else transcript)
             return envelope(
                 request_id, session.revision, session.book.active, status="needs_clarification",
                 question=question, speech=question,
             ), 200
         try:
             candidate, results, formats, notes, undo = execute(session.book, session.history, operations)
+            if guided and guided.note:
+                notes.append(guided.note)
+            if not undo:
+                for pivot in session.book.pivots:
+                    if (session.book.sheets[pivot.target] != candidate.sheets[pivot.target]
+                            or candidate.formulas.get(pivot.target)):
+                        raise CommandError("INVALID_OPERATION", f"Edita los datos en la hoja {pivot.source}. "
+                                           f"Di «ve a {pivot.source}». La tabla dinámica se actualiza sola.")
+                refresh(candidate, guided.pivot if guided else None, notes)
             if candidate.word_source:
                 validate_word(candidate, operations)
             changes = changes_between(session.book, candidate)
@@ -200,6 +219,7 @@ class Memory:
         except CommandError as error:
             return error_response(request_id, error.code, str(error), session)
         session.clarification = None
+        session.guide = None
         if undo:
             session.history.pop()
         elif changes:
@@ -225,7 +245,7 @@ class Memory:
             data = export_file(
                 fmt, book.sheets, revision, formulas=book.formulas, charts=book.charts, formats=book.formats,
                 summary_sheet=book.report[2] if book.report else None,
-                word_source=book.word_source,
+                word_source=book.word_source, pivots=book.pivots,
             )
             files[file_id] = (filename, data)
             artifacts.append({

@@ -10,8 +10,13 @@ def narrate(changes, results, artifacts, notes, active, value=None, edited=False
     where = f"Párrafo {active['cell'][1:]}" if paragraph else f"{active['sheet']}, {active['cell']}"
     cells = [change for change in changes if not {"chart", "sheet_change", "format"} & set(change)]
     if len(cells) > 1:
-        if any(note.startswith(("Generé", "Deshice", "Ordené")) for note in notes):  # la nota ya dice qué pasó
+        if any(note.startswith(("Generé", "Deshice", "Ordené", "Agregué 1 registro", "Columnas de")) for note in notes):
             cells = []
+        elif any(note.startswith("Actualicé ") for note in notes):
+            cells = [c for c in cells if c["sheet"] == active["sheet"]]
+            if len(cells) == 1:
+                messages.append(f"{where}. Cambié {_say(cells[0]['before'])} a {_say(cells[0]['after'])}.")
+                cells = []
         sheets = dict.fromkeys(change["sheet"] for change in cells)
         headings = [change["after"] for change in cells if change["cell"].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == "1"]
         if len(sheets) == 1 and len(headings) >= 2 and len(cells) > len(headings) and all(isinstance(h, str) for h in headings):

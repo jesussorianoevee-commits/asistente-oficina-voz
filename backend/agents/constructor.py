@@ -23,6 +23,7 @@ class Workbook:
     charts: list = field(default_factory=list)
     formats: list = field(default_factory=list)  # [{sheet, range, format}] en orden; el último gana
     word_source: bytes | None = None
+    pivots: list = field(default_factory=list)
 
 
 def demo_workbook():

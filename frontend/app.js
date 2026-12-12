@@ -247,7 +247,8 @@ async function refreshBook(changes = []) {
       ? [] : changes;
     changed = new Set(highlight.map(({ sheet, cell }) => `${sheet}!${cell}`));
     // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
-    const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
+    const created = changes.some(c => c.sheet_change === "added" && c.sheet === book.active.sheet);
+    const focus = created ? book.active : changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
     if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
     if (!(shownSheet in book.sheets)) shownSheet = Object.keys(book.sheets)[0];
     drawBook();
@@ -265,6 +266,7 @@ function updateControls() {
   byId("dictate-table").disabled = blocked || book?.kind === "word" || byId("mode").value === "dictation";
   byId("dictate-table").setAttribute("aria-pressed", String(capturing));
   byId("create-chart").disabled = blocked || capturing || book?.kind === "word" || byId("mode").value === "dictation";
+  byId("pivot-table").disabled = byId("create-chart").disabled || clarifying;
   byId("table-capture").hidden = !capturing;
   byId("table-preview").textContent = tableParts?.join(" ") || "Di los encabezados y las filas. Termina con «fin de tabla».";
   byId("change-mode").disabled = busy;
@@ -337,6 +339,7 @@ const MIC_BLOCKED = isAndroid
 
 
 let lastMessage = "";
+const SPEECH_ERROR = "Se interrumpió la lectura. Pulsa Repetir o usa tu lector de pantalla.";
 let rate = 1;
 let speechId = 0, speechTimer, silentTurns = 0;
 function silence() {
@@ -361,6 +364,7 @@ function announce(message, continuous = false) {
   if (listening) recognition.abort();
   const id = speechId;
   const parts = message.match(/[\s\S]{1,155}(?:\s|$)|[\s\S]{1,155}/g);
+  let voice = spanishVoice(), retried = false;
   function speakPart(i) {
     if (id !== speechId) return;
     if (i === parts.length) {
@@ -373,20 +377,35 @@ function announce(message, continuous = false) {
       return;
     }
     const utterance = new SpeechSynthesisUtterance(parts[i]);
-    utterance.lang = "es-MX";
-    const voice = spanishVoice();
+    utterance.lang = voice?.lang || "es-MX";
     if (voice) utterance.voice = voice;
     utterance.rate = rate;
+    utterance.onstart = () => {
+      if (id === speechId && byId("voice-status").textContent === SPEECH_ERROR) {
+        byId("voice-status").textContent = "Lectura reanudada.";
+      }
+    };
     utterance.onend = () => {
       if (id !== speechId) return;
       clearTimeout(speechTimer);
       speakPart(i + 1);
     };
-    utterance.onerror = () => {
+    utterance.onerror = (event) => {
       if (id !== speechId) return;
+      if (!retried && !["not-allowed", "canceled", "interrupted"].includes(event?.error)) {
+        const local = spanishVoices().find(v => v.localService && v.name !== voice?.name);
+        if (local || voice) {
+          retried = true;
+          voice = local || null;
+          clearTimeout(speechTimer);
+          utterance.onend = utterance.onerror = utterance.onstart = null;
+          synthesis.cancel();
+          return speakPart(i);
+        }
+      }
       silence();
-      byId(welcomeOpen ? "welcome-status" : "voice-status").textContent =
-        "Se interrumpió la lectura. Pulsa Repetir o usa tu lector de pantalla.";
+      byId("voice-status").textContent = SPEECH_ERROR;
+      if (welcomeOpen) byId("welcome-status").textContent = message + " " + SPEECH_ERROR;
       listen();
     };
     speechTimer = setTimeout(utterance.onerror, 12000 + parts[i].length * 170 / rate);
@@ -543,7 +562,7 @@ function readRow(sheet, r, cols) {
 function help() {
   const edit = book?.kind === "word"
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
-    : "Di «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
+    : "Di «tabla dinámica» para resumir datos o «plantilla de MRO» para empezar. También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
     " Para localizar texto di «busca» y una palabra. Di «lee todo de corrido», «sigue», «repite», «dónde estoy», «deshacer» o «descarga una copia». Escape interrumpe la lectura.";
 }
@@ -668,6 +687,10 @@ function submit(value, voice = false) {
       return announce("Micrófono pausado. Pulsa Alt y M para reactivarlo.");
     }
     if (!picker.confirming() && captureTable(value, plain)) return;
+    if (book && shownSheet !== book.active.sheet && !clarifying &&
+        /\btabla (?:dinamica|pivote)\b/.test(plain) && !/\bhoja\b/.test(plain)) {
+      value += " de la hoja " + shownSheet;
+    }
     if (book && shownSheet !== book.active.sheet &&
         /^(?:(?:haz|crea|agrega) (?:una? )?)?(?:grafic[ao]|grafica esta tabla|graficala)(?: de (?:barras|lineas|pastel)| circular)?$/.test(plain)) {
       value += " de la hoja " + shownSheet;
@@ -1049,6 +1072,7 @@ byId("dictate-table").addEventListener("click", () => {
 byId("finish-table").addEventListener("click", () => submit("fin de tabla"));
 byId("cancel-table").addEventListener("click", () => submit("cancelar"));
 byId("create-chart").addEventListener("click", () => submit("Grafica esta tabla"));
+byId("pivot-table").addEventListener("click", () => submit("Tabla dinámica"));
 byId("confirm-file").addEventListener("click", () => picker.handle("si", false));
 byId("cancel-file").addEventListener("click", () => picker.handle("cancelar", false));
 byId("narration").addEventListener("change", () => {

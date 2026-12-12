@@ -8,7 +8,8 @@ from zipfile import BadZipFile, ZipFile
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
-from ..agents.constructor import Workbook
+from ..agents.constructor import CommandError, Workbook
+from ..agents.dinamicas import OPERATIONS, Pivot, dataset, summarize
 from ..agents.formulas import allowed, normalize, recalc
 from ..agents.word import table_cells, table_value
 
@@ -87,6 +88,7 @@ def import_xlsx(filename, data):
     first = next(iter(sheets))
     book = Workbook(sheets, {"sheet": first, "cell": "A1"}, formulas=formulas)
     recalc(book)
+    restored, static = _restore_pivots(formulas_wb, book)
     names = list(sheets)
     rows = {n: max((int("".join(c for c in k if c.isdigit())) for k in s), default=0) for n, s in sheets.items()}
     cols = {n: max((sum((ord(ch) - 64) * 26 ** i for i, ch in enumerate(reversed("".join(c for c in k if c.isalpha())))) for k in s), default=0)
@@ -98,9 +100,39 @@ def import_xlsx(filename, data):
     speech += f", con los encabezados {', '.join(headers)}." if headers else "."
     if skipped:
         speech += f" Dejé fuera {skipped} celdas por exceder los límites."
+    if restored:
+        speech += " Tablas dinámicas vinculadas. " + ", ".join(restored) + "."
+    if static:
+        speech += " Algunas tablas dinámicas se importaron solo como valores."
     speech += " Ya puedes pedir que te lo lea o editarlo por voz."
     return book, {"filename": filename, "sheets": names, "rows": rows[first], "columns": cols[first],
                   "headers": headers, "skipped": skipped, "speech": speech}
+
+
+def _restore_pivots(workbook, book):
+    """Vincular únicamente vistas simples de esta app que coinciden con su origen."""
+    restored, static = [], False
+    for ws in workbook.worksheets[:MAX_SHEETS]:
+        for table in ws._pivots:
+            try:
+                source = table.cache.cacheSource.worksheetSource.sheet
+                if (table.tag != "OficinaVoz_v1" or source not in book.sheets or ws.title == source
+                        or len(ws._pivots) != 1 or len(table.rowFields) != 1 or len(table.dataFields) != 1
+                        or table.colFields or table.pageFields or ws.title in book.formulas
+                        or workbook[source]._pivots):
+                    static = True
+                    continue
+                field = table.dataFields[0]
+                spec = Pivot(source, ws.title, table.rowFields[0].x, field.fld, field.subtotal)
+                if (field.subtotal not in OPERATIONS or min(spec.group, spec.measure) < 0
+                        or summarize(spec, *dataset(book.sheets[source])) != book.sheets[ws.title]):
+                    static = True
+                    continue
+                book.pivots.append(spec)
+                restored.append(ws.title)
+            except (CommandError, AttributeError, IndexError, KeyError, TypeError, ValueError):
+                static = True
+    return restored, static
 
 
 def import_docx(filename, data):
