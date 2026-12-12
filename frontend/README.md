@@ -17,6 +17,14 @@ Las descargas usan la URL de mismo origen que devuelve el servidor. El navegador
 
 El reconocimiento usa las funciones de voz del navegador en español de México. La primera activación del micrófono requiere pulsar el botón y conceder permisos. Tras narrar una respuesta, la aplicación reanuda la escucha si el micrófono sigue activado. Los controles funcionan con teclado, y se puede desactivar la narración para usar el lector de pantalla.
 
+## Cómo elegir la voz
+
+En **Ajustar voz** elige una voz en español y una velocidad. Pulsa **Escuchar muestra** y después **Guardar**. La muestra usa datos ficticios. Cancelar o pulsar Escape descarta los ajustes. La selección automática da preferencia a voces naturales mexicanas cuando el navegador las ofrece.
+
+También puedes decir «voz mexicana», «voz natural», «otra voz», «voz local», «más despacio», «más rápido» o «ritmo normal». Di «repite» para volver al mensaje anterior. El navegador guarda tus preferencias en este dispositivo si permite el almacenamiento local.
+
+La disponibilidad y la calidad dependen del navegador y del sistema operativo. Una voz en línea puede enviar el texto al proveedor de síntesis del navegador. Si falla, la aplicación intenta continuar con una voz local disponible. Para ejecutar las pruebas del lector y la voz usa `node --test frontend/lectura.test.mjs frontend/voz.test.mjs`.
+
 ## Recorrido sin ratón
 
 1. Elige **Sí, activar la guía por voz** o usa tu lector de pantalla con la narración desactivada. Alt + M activa o pausa el micrófono. Si el navegador pide permiso, usa Tab hasta **Permitir** y pulsa Enter.
@@ -34,6 +42,10 @@ La carpeta queda vinculada durante la visita. La aplicación solo enumera archiv
 La copia de Excel reconstruye las celdas y fórmulas compatibles. Puede cambiar el formato y omitir objetos o fórmulas del original. En Word se numeran los párrafos con texto del cuerpo y las tablas principales. Borrar vacía el texto. Las celdas combinadas se pueden consultar. Al sustituir un párrafo completo con varios estilos se puede conservar solo el del primer fragmento. Conserva el original.
 
 ## Tablas y gráficas por voz
+
+Di «¿qué plantillas hay?» o pulsa **Plantillas**. Elige una por nombre o número, por ejemplo «MRO» o «la uno». Escucha los títulos antes de decir «sí» para crear la hoja vacía, «ejemplo» para practicar con datos ficticios o «cancelar». Consultar la lista no modifica el archivo.
+
+Si ya tienes las columnas Sucursal y Ventas, di «haz la dinámica por sucursal». Cuando Ventas sea la única columna numérica disponible, el asistente te propondrá sumarla. Puedes responder «sí», «suma», «promedio» o «cuenta registros». Si hay varias columnas numéricas, indica cuál quieres usar. Para resolverlo de una vez, di «tabla dinámica por sucursal, suma ventas».
 
 En **Comando**, di «Crea una tabla de ventas, enero ciento veinte, febrero ochenta y marzo doscientos, con total y gráfica de barras». La tabla y la gráfica se crean juntas. Si ya hay datos, se usa otra hoja. «Deshacer» revierte la solicitud completa.
 

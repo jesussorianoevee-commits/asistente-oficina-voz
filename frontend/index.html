@@ -16,7 +16,7 @@
   <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-text" hidden>
     <div id="welcome-box">
       <h1 id="welcome-title">Bienvenido a Oficina por voz</h1>
-      <p id="welcome-text">¿Quieres que te guíe en voz alta? Di «sí» para escuchar cada paso o «no» para usar tu lector de pantalla. También puedes elegir con Tab y Enter.</p>
+      <p id="welcome-text">Hola. ¿Quieres que te acompañe en voz alta? Dime «sí» para escuchar la guía o «no» si prefieres tu lector de pantalla. También puedes elegir con Tab y Enter.</p>
       <div id="welcome-buttons">
         <button id="welcome-visual" type="button">Sí, activar la guía por voz</button>
         <button id="welcome-voz" type="button">No, usar sin narración</button>
@@ -24,6 +24,20 @@
       <p id="welcome-status" role="status"></p>
     </div>
   </div>
+  <dialog id="voice-dialog" aria-labelledby="voice-title" aria-describedby="voice-info">
+    <h2 id="voice-title">Elige cómo quieres escucharme</h2>
+    <p id="voice-info">Puedes probar varias voces antes de guardar. Las voces en línea pueden enviar el texto al servicio de voz de tu navegador.</p>
+    <label for="voice-choice">Voz en español</label>
+    <select id="voice-choice"></select>
+    <label for="voice-speed">Velocidad de lectura</label>
+    <select id="voice-speed"></select>
+    <p id="voice-tip" role="status"></p>
+    <div>
+      <button type="button" id="voice-sample">Escuchar muestra</button>
+      <button type="button" id="voice-save">Guardar</button>
+      <button type="button" id="voice-cancel">Cancelar</button>
+    </div>
+  </dialog>
   <div id="app">
     <header id="toolbar" aria-label="Barra de herramientas">
       <span id="app-title">Oficina por voz</span>
@@ -32,6 +46,7 @@
         <button id="start-blank" value="blank">Hoja en blanco</button>
       </form>
       <label class="toggle"><input id="narration" type="checkbox" checked> Leer en voz alta</label>
+      <button id="voice-settings" type="button" aria-haspopup="dialog">Ajustar voz</button>
       <button id="upload-button" type="button" disabled>Subir archivo</button>
       <button id="folder-button" type="button" disabled hidden>Vincular carpeta</button>
       <input id="file-input" hidden multiple type="file" accept=".xlsx,.docx" aria-label="Elegir archivos de Excel o Word">
@@ -44,6 +59,7 @@
         <div id="voicebar">
           <button id="microphone" type="button" aria-pressed="false" aria-keyshortcuts="Alt+M">Micrófono</button>
           <button id="dictate-table" type="button" aria-pressed="false">Dictar tabla</button>
+          <button id="templates" type="button">Plantillas</button>
           <button id="pivot-table" type="button">Tabla dinámica</button>
           <button id="create-chart" type="button">Graficar</button>
           <button id="repeat" type="button">Repetir</button>

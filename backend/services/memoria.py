@@ -8,7 +8,7 @@ from threading import Lock
 from ..agents.arquitecto import normalize, upload_hint
 from ..agents.edicion import plan_edit
 from ..agents.tablas import plan_table
-from ..agents.plantillas import Guide, guide_table
+from ..agents.plantillas import CATALOG, Guide, catalog_choice, catalog_text, guide_table
 from ..agents.dinamicas import refresh
 from ..agents.word import plan_word, validate_word
 from ..agents.arquitecto_llm import PlannerUnavailable, plan
@@ -25,6 +25,7 @@ class Session:
     revision: int = 0
     clarification: str | None = None
     guide: Guide | None = None
+    catalog_open: bool = False
     history: list = field(default_factory=list)
     requests: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
@@ -94,6 +95,7 @@ class Memory:
         with session.lock:
             session.book, session.history, session.clarification = book, [], None
             session.guide = None
+            session.catalog_open = False
             session.demo = False
             session.revision += 1
             return {"schema_version": 1, "status": "ok", "revision": session.revision,
@@ -147,6 +149,22 @@ class Memory:
         if body["expected_revision"] != session.revision:
             return error_response(request_id, "REVISION_CONFLICT", "El libro cambió. Revisa la versión actual.", session)
         command = body["mode"] == "command"
+        words = normalize(transcript).replace(",", " ") if command else ""
+        words = " ".join(words.split())
+        choice = catalog_choice(words) if command and session.catalog_open else None
+        if command and (CATALOG.fullmatch(words) or choice == ""):
+            # Leer el catálogo no descarta la pregunta en curso ni cambia el libro.
+            session.catalog_open = not session.book.word_source
+            message = catalog_text(bool(session.book.word_source))
+            if choice == "":
+                message = "Ese número no está en la lista. " + message
+            if session.guide or session.clarification:
+                return envelope(request_id, session.revision, session.book.active, speech=message,
+                                status="needs_clarification", question=message), 200
+            return envelope(request_id, session.revision, session.book.active, speech=message), 200
+        session.catalog_open = False
+        if choice:
+            transcript = choice if session.guide and session.guide.stage == "area" else "Plantilla de " + choice
         if command and normalize(transcript) in {"cancelar", "cancela", "no", "olvidalo"}:
             session.clarification = None
             session.guide = None

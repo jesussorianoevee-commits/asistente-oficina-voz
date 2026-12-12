@@ -20,7 +20,7 @@ def make_routes():
     def index():
         return send_from_directory(FRONTEND, "index.html")
 
-    @routes.get("/<any('app.js','lectura.js','archivos.js','styles.css','sw.js','icon-192.png','icon-512.png'):asset>")
+    @routes.get("/<any('app.js','voz.js','lectura.js','archivos.js','styles.css','sw.js','icon-192.png','icon-512.png'):asset>")
     def frontend_asset(asset):
         return send_from_directory(FRONTEND, asset)
 
