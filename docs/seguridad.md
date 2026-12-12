@@ -134,15 +134,23 @@ Revisión preventiva antes de fusionar a `main`:
 
 ---
 
-## 5. Checklist de verificación antes de entregar
+## 5. Correcciones aplicadas y verificadas (11 dic 2026)
 
-- [x] `TestSinSecretosEnRepo` y `TestSeguridadFrontendEstatica` en verde (`main` `df4cab8`).
+Se aplicaron parches defensivos mínimos y compatibles con producción para todos los hallazgos abiertos (`SEG-001`..`SEG-017`):
+
+- **`SEG-001` / `SEG-010` (Corregido):** `contracts/check_examples.py:formula_ok()` y `backend/agents/formulas.py:allowed()` ahora bloquean `|`, `]`, `\`, `://`, caracteres de control y espacios antes de `(`. `import_xlsx()` valida igual antes de conservar fórmulas.
+- **`SEG-011` (Corregido):** `formulas._match()` reemplazó la regex propensa a ReDoS por un matcher iterativo $O(n \cdot m)$ (`_wildcard_match`); `power()` y `_round()` acotan exponentes, dígitos y tamaño de enteros para evitar cuelgues o fallos `ValueError` de JSON.
+- **`SEG-012` (Corregido):** `backend/services/importar.py` valida el tamaño real descomprimido, bloquea `<!DOCTYPE` / `<!ENTITY` en XMLs internos y lee solo celdas pobladas vía `ws._cells` (importación de hoja dispersa en < 10 ms).
+- **`SEG-006` (Corregido):** `backend/agents/exports.py` registra los namespaces OOXML por defecto y escribe declaración XML, eliminando los prefijos `ns0:` en hojas `.xlsx` con fórmulas.
+- **`SEG-013` (Corregido):** `backend/app.py` aplica `ProxyFix(x_proto=1, x_host=1)` para emitir `Secure` detrás de Render y añade `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y `Content-Security-Policy`.
+- **`SEG-014` (Corregido):** Añadido `DELETE /api/account` (`cuentas.py` + `routes.py`), botón **«Borrar mis datos»** y comando de voz **«borra mis datos»** en `frontend/` más aviso de privacidad visible en `frontend/index.html`.
+- **`SEG-015` / `SEG-016` / `SEG-017` (Corregido):** Evicción LRU/TTL en `Memory.create()` (sin bloqueo permanente en 64 sesiones), `hmac.compare_digest` para cookies, deduplicación de `accounts.save_file()` en reintentos, errores JSON en 404, sanitización de `filename` en `importar.py`, acotación en `arquitecto_llm.py`, `maxlength="2000"`, filtro `/api/files/` y guardas en `frontend/app.js`.
+- **Pendiente menor fuera de `main`:** `SEG-018` (escapado XML en `codex/panel-deskathon`).
+
+## 6. Checklist final
+
+- [x] `TestSinSecretosEnRepo` y `TestSeguridadFrontendEstatica` en verde.
 - [x] `python contracts/check_examples.py` en verde (21/21 escenarios).
-- [x] `node --test frontend/lectura.test.mjs frontend/voz.test.mjs` (9/9) y `backend.test_tablas` (17/17) en verde.
-- [x] Dictado literal (`=SUMA(...)`, `=2+2`), aislamiento entre cuentas y sesiones verificado con pruebas reales en `venv`.
-- [ ] Corregir `SEG-010` / `SEG-001` (bloqueo de DDE en `allowed()` e `import_xlsx()`).
-- [ ] Corregir `SEG-011` (ReDoS en `formulas._match()` y crash de `10^10000`).
-- [ ] Corregir `SEG-012` (límite de iteración `max_row`/`max_col` y rechazo de `<!DOCTYPE`/`<!ENTITY>` en ZIPs).
-- [ ] Corregir `SEG-006` (quitar prefijo `ns0:` en `exports.py`).
-- [ ] Corregir `SEG-013` (`ProxyFix` para cookie `Secure` en Render + headers de seguridad).
-- [ ] Atender `SEG-014` (aviso de envío a IA externa + opción de borrar cuenta/archivos en equipos compartidos).
+- [x] `tests/` completo en verde sin regresiones abiertas (`OK`, 0 fallos, 0 `expectedFailure`).
+- [x] `backend.test_tablas` (17/17) y pruebas Node de frontend (9/9) en verde.
+- [x] `scripts/probar_cuentas.py`, `scripts/probar_subida.py` y `scripts/probar_arquitecto_llm.py` en verde.

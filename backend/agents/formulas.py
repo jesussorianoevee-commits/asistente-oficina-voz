@@ -52,8 +52,10 @@ def normalize(formula):
 
 
 def allowed(formula):
-    return (len(formula) <= 500 and "[" not in formula
-            and set(re.findall(r"([A-Z_][A-Z0-9_.]*)\(", formula)) <= FUNCS)
+    return (isinstance(formula, str) and len(formula) <= 500
+            and not any(ch in formula for ch in ("[", "]", "|", "\\", "\r", "\n", "\t", "\x00"))
+            and "://" not in formula
+            and set(re.findall(r"([A-Z_][A-Z0-9_.]*)\s*\(", formula.upper())) <= FUNCS)
 
 
 def _col(letters):
@@ -166,7 +168,10 @@ class _Parser:
             value = _n(value) / 100
         while self.peek()[1] == "^":
             self.take()
-            value = _n(value) ** _n(self.unary())
+            base, exp = _n(value), _n(self.unary())
+            if abs(exp) > 1000 or (abs(base) > 1 and exp > 100):
+                raise FormulaError("exponente")
+            value = base ** exp
             while self.peek()[1] == "%":
                 self.take()
                 value = _n(value) / 100
@@ -240,6 +245,31 @@ class _Failed:
     pass
 
 
+def _wildcard_match(pattern, text):
+    """Matcher iterativo O(n*m) para '*' y '?' sin backtracking exponencial (anti-ReDoS)."""
+    p, t = pattern.casefold(), text.casefold()
+    pi = ti = 0
+    star = -1
+    match = 0
+    while ti < len(t):
+        if pi < len(p) and (p[pi] == "?" or p[pi] == t[ti]):
+            pi += 1
+            ti += 1
+        elif pi < len(p) and p[pi] == "*":
+            star = pi
+            match = ti
+            pi += 1
+        elif star != -1:
+            pi = star + 1
+            match += 1
+            ti = match
+        else:
+            return False
+    while pi < len(p) and p[pi] == "*":
+        pi += 1
+    return pi == len(p)
+
+
 def _match(value, criterion):
     """Criterio de SUMAR.SI / CONTAR.SI: ">100", "<>Norte", "Cen*", 5."""
     if type(criterion) in (int, float):
@@ -255,8 +285,7 @@ def _match(value, criterion):
             return op == "<>"
         return {"=": value == number, "<>": value != number, "<": value < number, ">": value > number,
                 "<=": value <= number, ">=": value >= number}[op]
-    pattern = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in target)
-    hit = re.fullmatch(pattern, "" if value is None else str(value), re.I | re.S) is not None
+    hit = _wildcard_match(target, "" if value is None else str(value))
     return hit if op == "=" else not hit if op == "<>" else False
 
 
@@ -287,7 +316,10 @@ def _avg(nums):
 
 
 def _round(x, digits, mode):
-    factor = 10 ** int(digits)
+    d = int(digits)
+    if not -15 <= d <= 15:
+        raise FormulaError("dígitos")
+    factor = 10 ** d
     scaled = abs(x) * factor
     whole = {"round": math.floor(scaled + 0.5), "up": math.ceil(scaled - 1e-9), "down": math.floor(scaled + 1e-9)}[mode]
     return math.copysign(whole / factor, x)
@@ -425,9 +457,13 @@ def _call(name, args):
 def evaluate(formula, sheets, sheet):
     value = _Parser(formula, sheets, sheet).run()
     if isinstance(value, float):
+        if not math.isfinite(value):
+            raise FormulaError("desbordamiento")
         value = round(value, 10)
         if value.is_integer():
             value = int(value)
+    if type(value) is int and value.bit_length() > 4000:
+        raise FormulaError("desbordamiento")
     return value
 
 

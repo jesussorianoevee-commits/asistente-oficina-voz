@@ -51,6 +51,7 @@
       <button id="folder-button" type="button" disabled hidden>Vincular carpeta</button>
       <input id="file-input" hidden multiple type="file" accept=".xlsx,.docx" aria-label="Elegir archivos de Excel o Word">
       <button id="change-mode" type="button">Cambiar modo</button>
+      <button id="forget-account" type="button">Borrar mis datos</button>
       <button id="install-app" type="button" hidden>Instalar app</button>
       <ul id="artifacts" aria-label="Archivos para descargar"></ul>
     </header>
@@ -81,7 +82,7 @@
         <div id="formula-bar" aria-label="Barra de fórmulas">
           <span id="cell-ref" aria-label="Celda activa">A1</span>
           <label for="transcript" class="visually-hidden">Solicitud</label>
-          <textarea id="transcript" rows="1" required placeholder="Di o escribe tu solicitud…"></textarea>
+          <textarea id="transcript" rows="1" maxlength="2000" required placeholder="Di o escribe tu solicitud…"></textarea>
           <button id="send">Enviar</button>
           <button id="retry" type="button" hidden>Reintentar</button>
         </div>
@@ -98,6 +99,7 @@
         <p>Prueba «Plantilla de mantenimiento», «Tabla dinámica de MRO» o «Tabla dinámica por vendedor, suma el importe». Responde a las preguntas o di «cancelar».</p>
         <p>Para escuchar el libro di «Léeme la tabla», «Léeme la fila 2», «Dónde estoy», «Repite» o «Ayuda». Escape calla la voz.</p>
         <p>Para trabajar sobre un Excel que ya tienes, o para que te lean un Word, di «Sube un archivo».</p>
+        <p>Privacidad: tus órdenes y el libro abierto pueden enviarse al servicio de IA para interpretarlos. En equipos compartidos pulsa «Borrar mis datos» o di «borra mis datos» al terminar.</p>
       </div>
       <section aria-labelledby="book-title" id="book" hidden>
         <h2 id="book-title" class="visually-hidden">Contenido del archivo</h2>

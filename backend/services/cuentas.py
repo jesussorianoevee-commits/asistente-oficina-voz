@@ -75,3 +75,12 @@ class Accounts:
         with self._db() as db:
             row = uid and db.execute("SELECT name, data FROM files WHERE id=? AND user=?", (file_id, uid)).fetchone()
         return (row[0], bytes(row[1])) if row else None
+
+    def delete(self, token):
+        """Elimina la cuenta y todos sus archivos guardados (equipos compartidos)."""
+        uid = self._id(token)
+        if not uid:
+            return False
+        with self._db() as db:
+            db.execute("DELETE FROM files WHERE user=?", (uid,))
+            return db.execute("DELETE FROM users WHERE id=?", (uid,)).rowcount == 1

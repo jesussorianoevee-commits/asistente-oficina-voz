@@ -34,9 +34,11 @@ ARTIFACT_KEYS = {"file_id", "filename", "format", "revision", "download_url"}
 
 
 def formula_ok(f):
-    """Referencia para el backend: formula permitida. Sin libros externos ni funciones fuera de FUNCS."""
-    return (isinstance(f, str) and f.startswith("=") and len(f) <= 500 and "[" not in f
-            and set(re.findall(r"([A-Z_][A-Z0-9_.]*)\(", f.upper())) <= FUNCS)
+    """Referencia para el backend: formula permitida. Sin libros externos, DDE ni funciones fuera de FUNCS."""
+    return (isinstance(f, str) and f.startswith("=") and len(f) <= 500
+            and not any(ch in f for ch in ("[", "]", "|", "\\", "\r", "\n", "\t", "\x00"))
+            and "://" not in f
+            and set(re.findall(r"([A-Z_][A-Z0-9_.]*)\s*\(", f.upper())) <= FUNCS)
 
 
 def _col(letters):

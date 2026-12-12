@@ -1,9 +1,11 @@
 """Session-scoped command execution and export storage for the local demo."""
 
 from dataclasses import dataclass, field
+from hmac import compare_digest
 from re import search
 from secrets import token_urlsafe
 from threading import Lock
+import time
 
 from ..agents.arquitecto import normalize, upload_hint
 from ..agents.edicion import plan_edit
@@ -29,6 +31,8 @@ class Session:
     history: list = field(default_factory=list)
     requests: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
+    account_saved: set = field(default_factory=set)
+    last_seen: float = field(default_factory=time.monotonic)
     lock: Lock = field(default_factory=Lock)
 
 
@@ -76,12 +80,28 @@ class Memory:
 
     def create(self, previous, demo=True):
         with self.lock:
-            if len(self.sessions) >= 64 and previous not in self.sessions:
-                return None
+            now = time.monotonic()
             self.sessions.pop(previous, None)
+            expired = [sid for sid, s in self.sessions.items() if now - s.last_seen > 7200]
+            for sid in expired:
+                self.sessions.pop(sid, None)
+            if len(self.sessions) >= 64:
+                oldest = min(self.sessions, key=lambda sid: self.sessions[sid].last_seen)
+                self.sessions.pop(oldest, None)
             session_id = token_urlsafe(32)
             self.sessions[session_id] = Session(book=demo_workbook() if demo else blank_workbook(), demo=demo)
             return session_id
+
+    def mark_saved(self, session_id, file_id):
+        """Evita duplicar archivos en cuenta al reintentar un mismo request_id."""
+        session = self.sessions.get(session_id)
+        if session is None:
+            return False
+        with session.lock:
+            if file_id in session.account_saved:
+                return False
+            session.account_saved.add(file_id)
+            return True
 
     def upload(self, session_id, filename, data):
         """Reemplaza el libro de la sesión por el .xlsx subido. Devuelve (cuerpo, estado HTTP)."""
@@ -93,6 +113,7 @@ class Memory:
         except UploadError as error:
             return error_response(None, "BAD_REQUEST", str(error), session)
         with session.lock:
+            session.last_seen = time.monotonic()
             session.book, session.history, session.clarification = book, [], None
             session.guide = None
             session.catalog_open = False
@@ -106,6 +127,7 @@ class Memory:
         if session is None:
             return None
         with session.lock:
+            session.last_seen = time.monotonic()
             return session.files.get(file_id)
 
     def workbook(self, session_id):
@@ -114,6 +136,7 @@ class Memory:
         if session is None:
             return None
         with session.lock:
+            session.last_seen = time.monotonic()
             book = session.book
             return {"revision": session.revision, "active": book.active,
                     "kind": "word" if book.word_source else "excel",
@@ -130,12 +153,13 @@ class Memory:
                 "BAD_REQUEST", "La solicitud no cumple el contrato v1.",
             )
         session_id = body["session_id"]
-        if session_id != cookie:
+        if not isinstance(cookie, str) or not compare_digest(session_id, cookie):
             return error_response(request_id, "FORBIDDEN", "La sesión no pertenece a este navegador.")
         session = self.sessions.get(session_id)
         if session is None:
             return error_response(request_id, "SESSION_NOT_FOUND", "Inicia una nueva sesión de demostración.")
         with session.lock:
+            session.last_seen = time.monotonic()
             if request_id in session.requests:
                 return session.requests[request_id]
             if len(session.requests) >= 256:

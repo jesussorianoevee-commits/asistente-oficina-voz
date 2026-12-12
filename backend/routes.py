@@ -1,7 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, request, send_file, send_from_directory
+from flask import Blueprint, jsonify, request, send_file, send_from_directory
 
 from .services.cuentas import Accounts
 from .services.memoria import error_response, Memory
@@ -43,11 +43,13 @@ def make_routes():
     @routes.post("/api/commands")
     def command():
         body, status = memory.command(request.get_json(silent=True), request.cookies.get(COOKIE))
+        cookie = request.cookies.get(COOKIE)
         user = request.cookies.get(USER_COOKIE)
         for artifact in body.get("artifacts", []) if status == 200 and user else []:
-            saved = memory.download(request.cookies.get(COOKIE), artifact["file_id"])
-            if saved:
-                accounts.save_file(user, *saved)
+            if memory.mark_saved(cookie, artifact["file_id"]):
+                saved = memory.download(cookie, artifact["file_id"])
+                if saved:
+                    accounts.save_file(user, *saved)
         return jsonify(body), status
 
     @routes.post("/api/account")
@@ -73,11 +75,21 @@ def make_routes():
             return jsonify(error={"message": "Primero entra a tu cuenta."}), 404
         return jsonify(schema_version=1, mode=mode)
 
+    @routes.delete("/api/account")
+    def account_forget():
+        user = request.cookies.get(USER_COOKIE)
+        accounts.delete(user)
+        memory.create(request.cookies.get(COOKIE), False)
+        response = jsonify(schema_version=1, deleted=True)
+        response.delete_cookie(USER_COOKIE, path="/", samesite="Strict")
+        response.delete_cookie(COOKIE, path="/", samesite="Strict")
+        return response
+
     @routes.get("/api/account/files")
     def account_files():
         user = request.cookies.get(USER_COOKIE)
         if not accounts.get(user):
-            abort(404)
+            return jsonify(error={"code": "SESSION_NOT_FOUND", "message": "No hay una cuenta activa."}), 404
         return jsonify(schema_version=1, files=[
             {**f, "download_url": f"/api/account/files/{f['id']}"} for f in accounts.files(user)])
 
@@ -85,14 +97,14 @@ def make_routes():
     def account_file(file_id):
         saved = accounts.file(request.cookies.get(USER_COOKIE), file_id)
         if saved is None:
-            abort(404)
+            return jsonify(error={"code": "SESSION_NOT_FOUND", "message": "Archivo no encontrado."}), 404
         return send_file(BytesIO(saved[1]), as_attachment=True, download_name=saved[0])
 
     @routes.post("/api/account/files/<file_id>/open")
     def account_open(file_id):
         saved = accounts.file(request.cookies.get(USER_COOKIE), file_id)
         if saved is None:
-            abort(404)
+            return jsonify(error={"code": "SESSION_NOT_FOUND", "message": "Archivo no encontrado."}), 404
         body, status = memory.upload(request.cookies.get(COOKIE), *saved)
         return jsonify(body), status
 
@@ -109,14 +121,14 @@ def make_routes():
     def workbook():
         view = memory.workbook(request.cookies.get(COOKIE))
         if view is None:
-            abort(404)
+            return jsonify(error={"code": "SESSION_NOT_FOUND", "message": "Inicia una nueva sesión."}), 404
         return jsonify(view)
 
     @routes.get("/api/files/<file_id>")
     def download(file_id):
         artifact = memory.download(request.cookies.get(COOKIE), file_id)
         if artifact is None:
-            abort(404)
+            return jsonify(error={"code": "SESSION_NOT_FOUND", "message": "Archivo no encontrado."}), 404
         filename, data = artifact
         return send_file(BytesIO(data), as_attachment=True, download_name=filename)
 

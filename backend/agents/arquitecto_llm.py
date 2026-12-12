@@ -13,6 +13,7 @@ Llave en la variable de entorno GROQ_API_KEY, nunca en el repo.
 import json
 import logging
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -163,7 +164,7 @@ def _ask_groq(model, user_content):
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with urllib.request.urlopen(request, timeout=15) as response:
         payload = json.loads(response.read().decode("utf-8"))
     choice = payload["choices"][0]
     if choice.get("finish_reason") != "stop":
@@ -177,6 +178,8 @@ def _to_contract(data, workbook):
         if not data.get("question"):
             raise ValueError("clarify sin pregunta")
         return [], data["question"].strip()
+    if len(data.get("operations") or []) > 200:
+        raise ValueError("demasiadas operaciones")
     operations, created = [], set()
     for item in data["operations"]:
         op = item["op"]
@@ -213,6 +216,8 @@ def _to_contract(data, workbook):
         for key in ("cell", "anchor", "data", "range", "column"):
             if key in args:
                 args[key] = str(args[key]).upper().replace(" ", "")
+        if op == "add_chart" and isinstance(args.get("title"), str):
+            args["title"] = re.sub(r"[\x00-\x1f\x7f]", "", args["title"])[:120] or None
         operations.append({"op": op, "args": args})
     if not operations:
         raise ValueError("execute sin operaciones")
@@ -238,9 +243,9 @@ def _ask(user_content):
     waited = 0.0
     hint = None
     for model in (MODEL, BACKUP_MODEL, MODEL, BACKUP_MODEL, FALLBACK_MODEL):
-        if model == MODEL and hint is not None and waited < 20:
+        if model == MODEL and hint is not None and waited < 10:
             # Ya fallaron los dos: se espera antes de la segunda vuelta.
-            pause = max(min(float(hint) if hint.replace(".", "", 1).isdigit() else 5, 20 - waited, 10), 1)
+            pause = max(min(float(hint) if hint.replace(".", "", 1).isdigit() else 5, 10 - waited, 10), 1)
             time.sleep(pause)
             waited += pause
         try:

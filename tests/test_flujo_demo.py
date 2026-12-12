@@ -158,16 +158,43 @@ class TestSeguridadHTTP(unittest.TestCase):
             self.assertIn("HttpOnly", cookie)
             self.assertIn("SameSite=Strict", cookie)
 
-    @unittest.expectedFailure
     def test_cookie_secure_tras_proxy_https_seg_013(self):
         resp = self.client.post("/api/sessions", json={"demo": True}, headers={"X-Forwarded-Proto": "https"})
         self.assertIn("Secure", resp.headers.get("Set-Cookie", ""))
 
-    @unittest.expectedFailure
     def test_cabeceras_seguridad_basicas_seg_013(self):
         resp = self.client.get("/")
+        resp.close()
         self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
+        self.assertIn("default-src 'self'", resp.headers.get("Content-Security-Policy", ""))
+
+    def test_404_api_devuelve_json_no_html_seg_015(self):
+        resp = self.client.get("/api/workbook")
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn("error", resp.get_json())
+
+    def test_sesiones_evictan_antiguas_sin_bloquear_app_seg_015(self):
+        for _ in range(70):
+            r = self.app.test_client().post("/api/sessions", json={"demo": False})
+            self.assertEqual(r.status_code, 201)
+
+    def test_reintento_idempotente_no_duplica_en_cuenta_ni_olvido_seg_014_y_015(self):
+        self.client.post("/api/account")
+        sid = self.client.post("/api/sessions", json={"demo": True}).get_json()["session_id"]
+        for _ in range(3):
+            r = self.client.post("/api/commands", json=make_command_request(
+                request_id="idem-1", session_id=sid, expected_revision=0, transcript="Exporta a Excel",
+            ))
+            self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/account/files").get_json()["files"]), 1)
+
+        # Borrar datos de cuenta en equipo compartido
+        del_resp = self.client.delete("/api/account")
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertTrue(del_resp.get_json()["deleted"])
+        self.assertEqual(self.client.get("/api/account/files").status_code, 404)
 
 
 if __name__ == "__main__":

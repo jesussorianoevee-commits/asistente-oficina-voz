@@ -107,22 +107,18 @@ class TestConstructorIntegracion(unittest.TestCase):
 class TestSeguridadMotorFormulas(unittest.TestCase):
     """Regresiones SEG-010 y SEG-011 en formulas.py."""
 
-    @unittest.expectedFailure
     def test_allowed_rechaza_dde_y_rutas_externas_seg_010(self):
         for bad in ("=cmd|'/C calc'!A0", '=HYPERLINK ("http://evil.test","x")', "='file:///etc/passwd'#$Hoja1.A1"):
             self.assertFalse(formulas_mod.allowed(formulas_mod.normalize(bad)), f"Aceptó vector inseguro: {bad}")
 
-    @unittest.expectedFailure
     def test_exponente_grande_no_rompe_json_seg_011(self):
-        value = formulas_mod.evaluate("=10^10000", {"H": {}}, "H")
-        json.dumps({"value": value})
+        with self.assertRaises(formulas_mod.FormulaError):
+            formulas_mod.evaluate("=10^10000", {"H": {}}, "H")
 
-    @unittest.expectedFailure
     def test_match_colapsa_asteriscos_sin_backtracking_seg_011(self):
-        # Si no colapsa '*', múltiples '*' hacen crecer exponencialmente el tiempo en re.fullmatch
         import time
         t0 = time.perf_counter()
-        formulas_mod._match("a" * 20 + "b", "*" * 10 + "!")
+        self.assertFalse(formulas_mod._match("a" * 30 + "b", "*" * 20 + "!"))
         self.assertLess(time.perf_counter() - t0, 0.05)
 
 
@@ -133,7 +129,6 @@ class TestSeguridadMotorFormulas(unittest.TestCase):
 class TestIntegridadXmlXlsx(unittest.TestCase):
     """Regresión SEG-006: el XML de hojas XLSX no debe emitir prefijos ns0:."""
 
-    @unittest.expectedFailure
     def test_xlsx_con_formulas_no_contiene_prefijo_ns0(self):
         sheets = {
             "Ventas": {"A1": "Sucursal", "B1": "Importe", "A2": "Centro", "B2": 120},

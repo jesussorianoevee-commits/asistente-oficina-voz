@@ -22,6 +22,8 @@ from .dinamicas import add_native_pivot
 
 
 XML_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+ElementTree.register_namespace("", "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
+ElementTree.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
 
 
 def _add_charts(book, charts, workbook):
@@ -167,7 +169,7 @@ def _cache_formula_values(contents, cached_values):
         elif isinstance(value, str):
             cell.set("t", "str")
             entry.text = value
-    return ElementTree.tostring(tree, encoding="utf-8")
+    return ElementTree.tostring(tree, encoding="utf-8", xml_declaration=True)
 
 
 def _report_text(value, deviation):

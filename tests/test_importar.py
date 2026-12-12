@@ -50,13 +50,11 @@ class TestSeguridadImportacion(unittest.TestCase):
         with self.assertRaises(importar_mod.UploadError):
             importar_mod.import_xlsx("grande.xlsx", bomb.getvalue())
 
-    @unittest.expectedFailure
     def test_import_xlsx_no_guarda_formula_dde_seg_010(self):
         raw = self._make_xlsx(lambda ws: ws.__setitem__("A2", "=cmd|'/C calc'!A0"))
         book, _ = importar_mod.import_xlsx("dde.xlsx", raw)
         self.assertEqual(book.formulas.get("Sheet", {}), {})
 
-    @unittest.expectedFailure
     def test_import_xlsx_rechaza_doctype_entity_xml_seg_012(self):
         raw = self._make_xlsx(lambda ws: ws.__setitem__("A1", "hola"))
         xxe_zip = BytesIO()
@@ -75,12 +73,19 @@ class TestSeguridadImportacion(unittest.TestCase):
         with self.assertRaises(importar_mod.UploadError):
             importar_mod.import_xlsx("entidad.xlsx", xxe_zip.getvalue())
 
-    @unittest.expectedFailure
     def test_import_xlsx_sanitiza_ruta_en_nombre_archivo_seg_017(self):
         raw = self._make_xlsx(lambda ws: ws.__setitem__("A1", "ok"))
         _, summary = importar_mod.import_xlsx("../../secreto.xlsx", raw)
-        self.assertNotIn("..", summary["filename"])
-        self.assertNotIn("/", summary["filename"])
+        self.assertEqual(summary["filename"], "secreto.xlsx")
+        self.assertNotIn("..", summary["speech"])
+
+    def test_import_xlsx_hoja_dispersa_rapida_seg_012(self):
+        import time
+        raw = self._make_xlsx(lambda ws: ws.__setitem__("Z9999", 1))
+        t0 = time.perf_counter()
+        _, summary = importar_mod.import_xlsx("dispersa.xlsx", raw)
+        self.assertLess(time.perf_counter() - t0, 0.5)
+        self.assertEqual(summary["skipped"], 1)
 
 
 if __name__ == "__main__":

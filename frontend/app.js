@@ -72,7 +72,9 @@ function drawBook() {
   byId("grid").setAttribute("aria-label", paragraph ? "Párrafos del documento" : shownSheet);
   let cols = paragraph ? 1 : 4, rows = paragraph ? 1 : 5;
   for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
-    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    const parsed = /^([A-Z]+)(\d+)$/.exec(ref);
+    if (!parsed) continue;
+    const [, letters, row] = parsed;
     cols = Math.max(cols, columnNumber(letters));
     rows = Math.max(rows, Number(row));
   }
@@ -471,7 +473,7 @@ function interrupt() {
 function addArtifact(artifact) {
   if (!artifact?.download_url || !artifact.filename || !artifact.file_id) return;
   const url = new URL(artifact.download_url, location.origin);
-  if (url.origin !== location.origin || !["http:", "https:"].includes(url.protocol)) return;
+  if (url.origin !== location.origin || !url.pathname.startsWith("/api/files/") || !["http:", "https:"].includes(url.protocol)) return;
   const link = document.createElement("a");
   link.href = url.href;
   link.download = artifact.filename;
@@ -589,7 +591,9 @@ function spoken(sheet, ref) {
 function extent(sheet) {
   let cols = 0, rows = 0;
   for (const ref of Object.keys(book.sheets[sheet] || {})) {
-    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
+    const parsed = /^([A-Z]+)(\d+)$/.exec(ref);
+    if (!parsed) continue;
+    const [, letters, row] = parsed;
     cols = Math.max(cols, columnNumber(letters));
     rows = Math.max(rows, Number(row));
   }
@@ -614,7 +618,7 @@ function help() {
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
     : "Pregunta «¿qué plantillas hay?» y elige por nombre o número. Para resumir datos di «tabla dinámica por sucursal, suma ventas». También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
-    " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer» o «descarga una copia». Escape detiene la lectura.";
+    " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer», «descarga una copia» o «borra mis datos». Escape detiene la lectura.";
 }
 
 function readAloud(plain) {
@@ -650,7 +654,8 @@ const reading = reader({
   selectSheet(name, target) {
     if (shownSheet !== name) { shownSheet = name; drawBook(); }
     byId("grid").querySelector(".reading")?.classList.remove("reading");
-    const cell = byId("grid").querySelector('[data-ref="' + target.cell + '"]');
+    const safeRef = globalThis.CSS?.escape ? CSS.escape(target.cell) : target.cell;
+    const cell = byId("grid").querySelector('[data-ref="' + safeRef + '"]');
     if (cell) {
       (target.row ? cell.parentElement : cell).classList.add("reading");
       cell.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -732,6 +737,10 @@ function submit(value, voice = false) {
     if (/^(pausa|apaga|deten|desactiva)(?: el)? microfono$/.test(plain)) {
       stopVoice("Micrófono pausado.");
       return announce("Micrófono pausado. Pulsa Alt y M para reactivarlo.");
+    }
+    if (/^(?:borra|elimina|olvida)(?: mis)? (?:datos|archivos|cuenta|este equipo)$/.test(plain)) {
+      void forgetAccount();
+      return;
     }
     if (!picker.confirming() && captureTable(value, plain)) return;
     if (book && shownSheet !== book.active.sheet && !clarifying &&
@@ -1089,6 +1098,34 @@ async function enterAccount() {
 byId("welcome-visual").addEventListener("click", () => chooseMode("visual"));
 byId("welcome-voz").addEventListener("click", () => chooseMode("voz"));
 byId("change-mode").addEventListener("click", openWelcome);
+byId("forget-account").addEventListener("click", () => { void forgetAccount(); });
+
+async function forgetAccount() {
+  if (busy) return;
+  busy = true;
+  silence();
+  if (recognition) stopVoice("Micrófono pausado.");
+  updateControls();
+  let message;
+  try {
+    const reply = await fetch("/api/account", { method: "DELETE", credentials: "same-origin" });
+    if (!reply.ok) throw new Error();
+    try {
+      localStorage.removeItem("oficina_voz");
+      localStorage.removeItem("oficina_ritmo");
+    } catch { /* modo privado */ }
+    session = null;
+    accountMode = null;
+    resetDocument();
+    message = "Listo. Borré tus archivos guardados y la sesión de este navegador.";
+  } catch {
+    message = "No pude borrar los datos del navegador. Inténtalo de nuevo.";
+  } finally {
+    busy = false;
+    updateControls();
+    announce(message);
+  }
+}
 // Los navegadores no dejan hablar sin un gesto: el primer toque o tecla repite el saludo.
 if (synthesis) {
   const retrySpeech = () => {

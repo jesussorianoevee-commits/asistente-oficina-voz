@@ -3,6 +3,8 @@
 from datetime import date, datetime, time
 from io import BytesIO
 from math import isfinite
+from pathlib import Path
+import re
 from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
@@ -33,7 +35,10 @@ def _value(v):
 
 def import_xlsx(filename, data):
     """Devuelve (Workbook, resumen). Lanza UploadError con mensaje en español."""
-    if not isinstance(filename, str) or not filename.lower().endswith((".xlsx", ".docx")):
+    if not isinstance(filename, str):
+        raise UploadError("Solo puedo abrir archivos de Excel (.xlsx) o de Word (.docx).")
+    filename = re.sub(r"[\x00-\x1f\x7f]", "", Path(filename.replace("\\", "/")).name)[:120]
+    if not filename.lower().endswith((".xlsx", ".docx")) or len(filename) <= 5:
         raise UploadError("Solo puedo abrir archivos de Excel (.xlsx) o de Word (.docx).")
     if not data:
         raise UploadError("El archivo está vacío.")
@@ -46,6 +51,17 @@ def import_xlsx(filename, data):
                 raise UploadError("El documento descomprimido es demasiado grande. Divide el archivo.")
             if any(item.filename.lower().endswith("vbaproject.bin") for item in entries):
                 raise UploadError("Guarda una copia del documento sin macros para abrirla.")
+            uncompressed = 0
+            for item in entries:
+                with archive.open(item) as stream:
+                    chunk = stream.read(32 * 1024 * 1024 - uncompressed + 1)
+                uncompressed += len(chunk)
+                if uncompressed > 32 * 1024 * 1024:
+                    raise UploadError("El documento descomprimido es demasiado grande. Divide el archivo.")
+                if item.filename.lower().endswith((".xml", ".rels")):
+                    lowered = chunk.lower()
+                    if b"<!doctype" in lowered or b"<!entity" in lowered:
+                        raise UploadError("El documento contiene definiciones XML no permitidas.")
     except BadZipFile:
         raise UploadError("El archivo está dañado. Intenta abrir otra copia.") from None
     if filename.lower().endswith(".docx"):
@@ -59,27 +75,27 @@ def import_xlsx(filename, data):
     for ws in formulas_wb.worksheets[:MAX_SHEETS]:
         cached = values_wb[ws.title]
         cells, found = {}, {}
-        for row in ws.iter_rows():
-            for cell in row:
-                if cell.value is None:
-                    continue
-                if cell.row > MAX_ROWS or cell.column > MAX_COLS or total >= MAX_CELLS:
-                    skipped += 1
-                    continue
-                ref = f"{get_column_letter(cell.column)}{cell.row}"
-                if isinstance(cell.value, str) and cell.value.startswith("="):
-                    formula = normalize(cell.value)
-                    if allowed(formula):
-                        found[ref] = formula
-                    value = _value(cached[ref].value)  # si la fórmula no se soporta se queda su último valor
-                    if value is not None:
-                        cells[ref] = value
-                else:
-                    value = _value(cell.value)
-                    if value is None:
-                        continue
+        ordered = sorted(ws._cells.values(), key=lambda c: (c.row, c.column))
+        for cell in ordered:
+            if cell.value is None:
+                continue
+            if cell.row > MAX_ROWS or cell.column > MAX_COLS or total >= MAX_CELLS:
+                skipped += 1
+                continue
+            ref = f"{get_column_letter(cell.column)}{cell.row}"
+            if isinstance(cell.value, str) and cell.value.startswith("="):
+                formula = normalize(cell.value)
+                if allowed(formula):
+                    found[ref] = formula
+                value = _value(cached[ref].value)  # si la fórmula no se soporta se queda su último valor
+                if value is not None:
                     cells[ref] = value
-                total += 1
+            else:
+                value = _value(cell.value)
+                if value is None:
+                    continue
+                cells[ref] = value
+            total += 1
         sheets[ws.title[:31]] = cells
         if found:
             formulas[ws.title[:31]] = found
