@@ -100,6 +100,13 @@ Reglas:
   No inventes datos. No sobrescribas una tabla existente al crear otra. Usa add_sheet si hace falta.
   Si piden tabla y gráfica entrega ambas en la misma decisión. Para totales usa SUM y exclúyelos de la gráfica.
   Si no especifican el tipo usa líneas para series temporales y barras para otras comparaciones.
+- Habla igual con oficinistas que con gente de planta o compras. Entiende siglas y jerga: MRO (refacciones y consumibles),
+  BOM (lista de materiales), SKU, P/N o número de parte, UOM (unidad de medida), spec (especificación), OC/PO (orden de
+  compra), requisición, cotización, lead time, MOQ, mínimo/máximo, OEE, scrap, KPI, turno. Deja las siglas en mayúsculas.
+- Si dicen dónde va cada columna ("spec en A1, cantidad en B1"), usa exactamente esas celdas. Si piden una tabla
+  sin datos, escribe solo los encabezados: no inventes filas ni preguntes por datos.
+- Si dicen cómo se calcula una columna ("el total es cantidad por costo"), escribe su encabezado y una set_formula por
+  cada fila con datos; si aún no hay filas, deja la fórmula en la fila 2 (por ejemplo "=C2*D2") lista para cuando se llenen.
 - Para operaciones sin un argumento, pon ese campo en null."""
 
 _NULLABLE_STR = {"anyOf": [{"type": "string"}, {"type": "null"}]}
@@ -191,6 +198,19 @@ def _to_contract(data, workbook):
             # Datos de otra hoja: la gráfica va junto a sus datos (no se puede graficar entre hojas).
             prefix, data = str(item["data"]).rsplit("!", 1)
             item = {**item, "sheet": next((n for n in workbook if n.lower() == prefix.strip("'").lower()), prefix.strip("'")), "data": data}
+        if op == "add_chart" and not (item.get("type") and item.get("data") and item.get("anchor")):
+            # «…y gráfica» sin detalles: barras de la tabla que se acaba de escribir, a su derecha.
+            sheet = item.get("sheet") or next((o["args"]["sheet"] for o in reversed(operations) if "sheet" in o["args"]), None)
+            refs = [o["args"]["cell"] for o in operations if o["args"].get("sheet") == sheet and "cell" in o["args"]]
+            refs += list(workbook.get(sheet, {}))
+            if refs:
+                col = lambda r: sum((ord(ch) - 64) * 26 ** i for i, ch in enumerate(reversed(r.rstrip("0123456789"))))
+                letter = lambda n: (chr(64 + (n - 1) // 26) if n > 26 else "") + chr(65 + (n - 1) % 26)
+                last_col = max(map(col, refs))
+                last_row = max(int(r[len(r.rstrip("0123456789")):]) for r in refs)
+                item = {"type": "bar", **{k: v for k, v in item.items() if v}, "sheet": sheet}
+                item.setdefault("data", f"A1:{letter(last_col)}{last_row}")
+                item.setdefault("anchor", f"{letter(last_col + 2)}2")
         if op == "build_report":
             if not {"Ventas", "Presupuesto"} <= set(workbook):
                 raise ValueError("build_report sin hojas de ventas")
@@ -285,7 +305,13 @@ def plan(transcript, mode, active, workbook, clarification=None, formulas=None):
     }
     user_content = f"Libro actual:\n{json.dumps(state, ensure_ascii=False)}\n\nLa persona dijo: {transcript}"
     try:
-        operations, question = _to_contract(json.loads(_ask(user_content)), workbook)
+        try:
+            operations, question = _to_contract(json.loads(_ask(user_content)), workbook)
+        except (ValueError, KeyError, TypeError) as error:
+            # Respuesta incompleta (pasa más con el modelo de respaldo): se pide otra vez diciendo qué faltó.
+            log.warning("Plan inválido (%s), se pide de nuevo", error)
+            fix = f"\n\nCorrección: tu respuesta anterior no era válida ({error}). Cada operación lleva todos sus campos."
+            operations, question = _to_contract(json.loads(_ask(user_content + fix)), workbook)
         if _missing_headers(operations, workbook):
             # Una tabla nueva sin títulos: se pide una vez más, diciendo qué faltó.
             log.warning("Tabla sin encabezados, se pide de nuevo")

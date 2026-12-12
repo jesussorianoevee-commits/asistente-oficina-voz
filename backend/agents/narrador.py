@@ -27,7 +27,9 @@ def narrate(changes, results, artifacts, notes, active, value=None, edited=False
             count = sum(c["cell"][1:].isdigit() and c["cell"].startswith("A") and c["cell"] != "A1"
                         and c["after"] != "Total" for c in cells)
             messages.append(f"En {cells[0]['sheet']} escribí {count} {'fila' if count == 1 else 'filas'} "
-                            f"de datos con {len(headings)} columnas. {', '.join(headings)}.")
+                            f"de datos con {len(headings)} columnas. {', '.join(headings)}." if count else
+                            f"En {cells[0]['sheet']} puse {len(headings)} columnas: {', '.join(headings)}. "
+                            "Ya puedes dictar las filas.")
         elif cells:
             messages.append(f"Escribí {len(cells)} celdas en {', '.join(sheets)}, de {cells[0]['cell']} a {cells[-1]['cell']}.")
     else:

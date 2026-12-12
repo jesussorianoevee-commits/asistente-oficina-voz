@@ -220,7 +220,8 @@ def guide_table(book, transcript, pending):
             return None, None
         dynamic = start[1] in ("tabla dinamica", "tabla pivote", "pivot table", "dinamica")
         if not dynamic and start[1] != "plantilla":
-            if not profile or re.search(r"\b(?:fila|datos|columnas|encabezados)\b|\d", words):
+            # «Tabla de MRO con número de parte, descripción y costo»: la persona ya dio sus columnas.
+            if not profile or re.search(r"\b(?:fila|datos|columnas|encabezados|con)\b|\d", words):
                 return None, None
             if start[1] == "tabla" and profile[0] in ("Ventas", "Finanzas", "Inventario") and not re.fullmatch(
                     rf"(?:de |para )?(?:{profile[1]})", words[start.end():].strip()):

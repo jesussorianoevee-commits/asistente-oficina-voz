@@ -250,6 +250,20 @@ def _new_table(book, headers, rows, topic, kind, total):
     return ops, None
 
 
+_CELL = r"\b[a-z]{1,2}[1-9]\d{0,2}\b"
+_RELATION = (r"\b(?:es|sea|seria|son|igual a|calculad[oa] como|sale de)\b[^,;.]*?"
+             r"\b(?:por|entre|mas|menos|multiplicad[oa]|dividid[oa]|porcentaje de|sumad[oa])\b")
+
+
+def needs_model(transcript):
+    """Una tabla que dice dónde va cada columna («spec en A1, cantidad en B1») o cómo se calcula una
+    («el total es cantidad por costo») la entiende el modelo; las reglas la leerían como títulos literales."""
+    words = normalize(transcript)
+    if not re.search(r"\b(?:tabla|formato|plantilla|columnas?|encabezados?|titulos?|registro|control|lista|bom|mro)\b", words):
+        return False
+    return bool(re.search(_CELL, words) or re.search(_RELATION, words))
+
+
 def plan_table(transcript, book, clarification=None):
     if book.word_source:
         return None

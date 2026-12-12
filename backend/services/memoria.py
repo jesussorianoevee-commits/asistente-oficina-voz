@@ -7,7 +7,7 @@ from threading import Lock
 
 from ..agents.arquitecto import normalize, upload_hint
 from ..agents.edicion import plan_edit
-from ..agents.tablas import plan_table
+from ..agents.tablas import needs_model, plan_table
 from ..agents.plantillas import CATALOG, Guide, catalog_choice, catalog_text, guide_table
 from ..agents.dinamicas import refresh
 from ..agents.word import plan_word, validate_word
@@ -181,6 +181,8 @@ class Memory:
             if command:
                 if session.book.word_source:
                     planned = plan_word(transcript, session.book, session.clarification)
+                elif session.guide is None and needs_model(transcript):
+                    pass  # posiciones de celda o columnas calculadas: las reglas las leerían como títulos
                 else:
                     guided, session.guide = guide_table(session.book, transcript, session.guide)
                     if guided:
