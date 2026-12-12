@@ -4,11 +4,11 @@ import unittest
 from tests.fixtures import (
     LITERAL_DICTATION_PAYLOADS,
     load_contract_examples,
-    make_command_request,
     try_import,
 )
 
 arquitecto_mod = try_import("backend.agents.arquitecto")
+constructor_mod = try_import("backend.agents.constructor")
 
 
 class TestArquitectoContrato(unittest.TestCase):
@@ -40,49 +40,44 @@ class TestArquitectoContrato(unittest.TestCase):
                 self.assertTrue(co["operations"])
 
 
-@unittest.skipUnless(arquitecto_mod is not None, "Pendiente: backend/agents/arquitecto.py")
+@unittest.skipUnless(
+    arquitecto_mod is not None and constructor_mod is not None,
+    "Pendiente: backend/agents/arquitecto.py y constructor.py",
+)
 class TestArquitectoSeguridadYCasosLimite(unittest.TestCase):
-    """Regresiones para el planificador al integrarse backend/agents/arquitecto.py."""
+    """Regresiones para el planificador real (arquitecto.plan)."""
 
-    def _call_arquitecto(self, payload: dict):
-        fn = getattr(arquitecto_mod, "planear", None) or getattr(arquitecto_mod, "plan", None)
-        if fn is None:
-            self.skipTest("Arquitecto aún no expone planear() ni plan()")
-        return fn(payload)
+    def setUp(self):
+        self.book = constructor_mod.demo_workbook()
 
     def test_dictado_siempre_es_texto_literal_nunca_comando_ni_formula(self):
         for text in LITERAL_DICTATION_PAYLOADS:
-            msg = {
-                **make_command_request(mode="dictation", transcript=text),
-                "locale": "es-MX",
-            }
             with self.subTest(transcript=text):
-                plan = self._call_arquitecto(msg)
-                self.assertEqual(plan["decision"], "execute")
-                self.assertEqual(len(plan["operations"]), 1)
-                op = plan["operations"][0]
+                operations, question = arquitecto_mod.plan(
+                    text, "dictation", self.book.active, self.book.sheets
+                )
+                self.assertIsNone(question)
+                self.assertEqual(len(operations), 1)
+                op = operations[0]
                 self.assertEqual(op["op"], "set_cell")
                 self.assertTrue(op["args"].get("literal"))
                 self.assertEqual(op["args"]["value"], text)
 
     def test_comando_ambiguo_pide_aclaracion(self):
-        msg = {
-            **make_command_request(mode="command", transcript="Cambia la meta"),
-            "locale": "es-MX",
-        }
-        plan = self._call_arquitecto(msg)
-        self.assertEqual(plan["decision"], "clarify")
-        self.assertEqual(plan["operations"], [])
-        self.assertTrue(plan["question"])
+        operations, question = arquitecto_mod.plan(
+            "Cambia la meta", "command", self.book.active, self.book.sheets
+        )
+        self.assertEqual(operations, [])
+        self.assertIsInstance(question, str)
+        self.assertTrue(question.strip())
 
     def test_transcripcion_vacia_pide_aclaracion(self):
-        msg = {
-            **make_command_request(mode="command", transcript="   "),
-            "locale": "es-MX",
-        }
-        plan = self._call_arquitecto(msg)
-        self.assertEqual(plan["decision"], "clarify")
-        self.assertEqual(plan["operations"], [])
+        operations, question = arquitecto_mod.plan(
+            "   ", "command", self.book.active, self.book.sheets
+        )
+        self.assertEqual(operations, [])
+        self.assertIsInstance(question, str)
+        self.assertTrue(question.strip())
 
 
 if __name__ == "__main__":

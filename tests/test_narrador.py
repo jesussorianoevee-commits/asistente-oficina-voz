@@ -38,22 +38,22 @@ class TestNarradorContrato(unittest.TestCase):
 
 @unittest.skipUnless(narrador_mod is not None, "Pendiente: backend/agents/narrador.py")
 class TestNarradorPrivacidad(unittest.TestCase):
-    """Regresiones al integrarse backend/agents/narrador.py."""
+    """Regresiones contra backend/agents/narrador.py real."""
 
-    def _call_narrador(self, payload: dict):
-        fn = getattr(narrador_mod, "narrar", None) or getattr(narrador_mod, "narrate", None)
-        if fn is None:
-            self.skipTest("Narrador aún no expone narrar() ni narrate()")
-        return fn(payload)
-
-    def test_no_expone_session_id_ni_datos_de_otra_sesion(self):
+    def test_no_expone_session_id_ni_datos_ajenos(self):
         example = load_contract_examples()[0]["from_constructor"]
-        secret_session = "ses-privada-999"
-        payload = {**example, "session_id": secret_session}
-        out = self._call_narrador(payload)
-        self.assertNotIn("session_id", out)
-        self.assertNotIn(secret_session, out["speech"])
-        self.assertIn("110", out["speech"])
+        speech = narrador_mod.narrate(
+            example["changes"],
+            example["results"],
+            example["artifacts"],
+            [],
+            example["active"],
+            value=110,
+            edited=True,
+        )
+        self.assertIsInstance(speech, str)
+        self.assertIn("110", speech)
+        self.assertNotIn(example["session_id"], speech)
 
 
 if __name__ == "__main__":

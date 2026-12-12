@@ -1,88 +1,148 @@
-# Revisión defensiva y plan de pruebas de seguridad
+# Revisión defensiva y seguridad para usuarios
 
 **Responsable:** Antigravity (`ia/antigravity-seguridad`)  
-**Alcance:** Revisión defensiva del código y la instancia del equipo con datos ficticios (`docs/documento-maestro.md` §4 y §6).  
-**Última auditoría:** 10 dic 2026 sobre `main` (`69adea1`), `frontend/**` (`3790f10`) y `humano/humberto-backend` (`62f095b`).  
-**Regla de propiedad:** Antigravity registra hallazgos y añade pruebas de regresión en `tests/**`. Cada dueño aplica las correcciones en sus archivos.
+**Alcance:** Seguridad del código y protección/privacidad de las personas usuarias (`docs/documento-maestro.md` §4 y §6).  
+**Última auditoría:** 11 dic 2026 sobre `main` (`df4cab8`, PRs #1–#36) y revisión de `codex/panel-deskathon` (`76443b0`).  
+**Regla de propiedad:** Antigravity documenta hallazgos y mantiene la suite `tests/**`. Cada dueño aplica las correcciones en sus archivos.
 
 ---
 
-## 1. Controles defensivos obligatorios
+## 1. Resumen ejecutivo (qué está bien y qué urge corregir)
 
-| Área | Control esperado | Estado actual observado | Prueba |
+### Controles ya verificados en `main` (`df4cab8`)
+- **Sin credenciales ni XSS en frontend:** `TestSinSecretosEnRepo` y `TestSeguridadFrontendEstatica` en verde. `frontend/*.js` usa `textContent`, `createElement` y `credentials: "same-origin"`, sin `innerHTML` ni `eval`.
+- **Service Worker seguro (`frontend/sw.js`):** No almacena en caché respuestas de `/api/*` ni documentos de usuarios.
+- **Aislamiento de cuentas y sesiones (`cuentas.py`, `memoria.py`):** Tokens `secrets.token_urlsafe(32)`, almacenamiento del `sha256` en SQLite, cookies `HttpOnly; SameSite=Strict`, archivos filtrados por dueño (`WHERE id=? AND user=?`) y nombres de descarga generados por servidor.
+- **Protección contra sobrescritura accidental por voz:** Borrar celdas (`edicion.py`, `word.py`) y reemplazar el libro al subir archivo (`archivos.js`) piden confirmación explícita por voz o botón.
+
+### Riesgos abiertos prioritarios
+| Prioridad | ID | Tema | Afecta a |
 |---|---|---|---|
-| **Aislamiento de sesiones** | `session_id` opaco (`secrets.token_urlsafe`), ligado a cookie `HttpOnly; SameSite=Strict`. | Implementado en `humano/humberto-backend`; falta conectar `POST /api/sessions` en `frontend/app.js` (`SEG-008`). | `tests/test_memoria.py`, `tests/test_flujo_demo.py` |
-| **Autorización de descargas** | `GET /api/files/<file_id>` verifica dueño de sesión; `file_id` no secuencial; `filename` generado por servidor. | `token_urlsafe(24)` + chequeo de cookie OK; devuelve `404` HTML sin JSON (`SEG-005`). | `tests/test_memoria.py`, `tests/test_flujo_demo.py` |
-| **Credenciales y secretos** | Cero claves/tokens/`.env` en repo ni navegador; sin `innerHTML`/`eval` en `frontend/**`. | Verificado en verde en `main` (`frontend/app.js` usa `textContent` y valida `origin`). | `tests/test_contrato_y_seguridad.py` |
-| **Validación y límites** | Tipos estrictos, `transcript`/`value` ≤ 2 000, `MAX_CONTENT_LENGTH`, celda A1 válida. | Implementado en `memoria.py` y `constructor.py`; añadir `maxlength` en UI (`SEG-009`). | `tests/test_escucha.py`, `tests/test_constructor.py` |
-| **Dictado como texto literal** | `mode="dictation"` fuerza `literal: true` y `cell.data_type = "s"` en `openpyxl`. | Implementado en `arquitecto.py` y `exports.py` (`SEG-003` cubierto en backend; pendiente validar en integración). | `tests/test_arquitecto.py`, `tests/test_constructor.py` |
-| **Fórmulas seguras** | Lista blanca en inglés, sin DDE (`|`), sin `[`, `://`, `\\`, sin espacio antes de `(`. | `formula_ok()` en `contracts/check_examples.py` sigue vulnerable a DDE (`SEG-001`). | `tests/test_contrato_y_seguridad.py` |
-| **Integridad XLSX/DOCX** | Archivos abren en Excel/Word sin aviso de corrupción y comparten la misma revisión. | `_cache_formula_values()` en `exports.py` reescribe XML sin registrar namespace default (`SEG-006`). | `tests/test_constructor.py`, `tests/test_flujo_demo.py` |
+| **Crítica / Alta** | `SEG-010` | Fórmulas DDE / externas (`=cmd\|'/C calc'!A0`) sobreviven a `import_xlsx()` y se re-exportan en `.xlsx` (`SEG-001` sigue abierto). | Seguridad de usuario (RCE al abrir Excel) |
+| **Alta** | `SEG-011` | **ReDoS** en `formulas._match()` (criterios `COUNTIF`/`SUMIF` con múltiples `*` congelan el servidor) y DoS en `=10^10000` (crash 500 de `json.dumps`). | Disponibilidad / servidor |
+| **Alta** | `SEG-012` | DoS al subir `.xlsx`: `ws.iter_rows()` sin `max_row`/`max_col` itera hojas dispersas (ej. `Z9999` 4.8 KB tarda ~1 s; `XFD1048576` bloquea el proceso) + XML con `<!DOCTYPE`/`<!ENTITY>` sin bloquear (riesgo XML bomb). | Disponibilidad / memoria |
+| **Alta** | `SEG-006` | `exports.py` escribe `<ns0:worksheet ...>` en `.xlsx` con fórmulas (comprobado en test actual). | Integridad de archivos del usuario |
+| **Alta** | `SEG-013` | `oficina_session` y `oficina_user` se envían **sin `Secure`** detrás del proxy HTTPS de Render (falta `ProxyFix`). | Seguridad de sesión de usuarios en tránsito |
+| **Alta** | `SEG-014` | **Privacidad y equipos compartidos:** sin aviso al enviar todo el libro a Groq (`arquitecto_llm.py`) y sin botón/comando para cerrar sesión o borrar cuenta/archivos de un equipo compartido (`oficina_user` dura 1 año). | Privacidad de personas usuarias |
 
 ---
 
-## 2. Hallazgos registrados
+## 2. Hallazgos de seguridad del código
 
-### SEG-001 · [Alta] `formula_ok()` permite DDE (`|`), espacios antes de `(` y rutas externas sin `[`
-- **Archivo:** `contracts/check_examples.py` (`main` `69adea1`, líneas 30–33)
-- **Comportamiento observado:** `formula_ok("=cmd|'/C calc'!A0")` devuelve `True` (sin paréntesis ni `[`). También pasan `"=HYPERLINK (\"http://x.test\",\"ir\")"` y `"='file:///etc/passwd'#$Hoja1.A1"`.
-- **Corrección propuesta:** Rechazar `|`, `[`, `]`, `://`, `\`, y caracteres de control; cambiar la regex de funciones a `r"([A-Z_][A-Z0-9_.]*)\s*\("`.
-- **Responsable:** Claude (`contracts/check_examples.py`) y Humberto (cuando implemente `set_formula`).
-- **Prueba de regresión:** `tests/test_contrato_y_seguridad.py::TestSeguridadFormulas` · **Estado:** Abierto.
-
-### SEG-006 · [Alta] Reescritura XML en `exports.py` emite prefijos `ns0:` que Excel marca como archivo dañado
-- **Archivo:** `backend/agents/exports.py` (`humano/humberto-backend` `62f095b`, líneas 692–711)
-- **Comportamiento observado:** `_cache_formula_values()` usa `ElementTree.fromstring()` y `ElementTree.tostring(tree, encoding="utf-8")` sin registrar el namespace por defecto de SpreadsheetML (`http://schemas.openxmlformats.org/spreadsheetml/2006/main`) ni `xmlns:r`. Python serializa `<ns0:worksheet ...>` y omite la declaración XML, lo que provoca alertas de "archivo dañado / reparación" al abrir el `.xlsx` en Microsoft Excel.
-- **Corrección propuesta:** Registrar `ElementTree.register_namespace("", "http://schemas.openxmlformats.org/spreadsheetml/2006/main")` y `ElementTree.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")`, y serializar con `xml_declaration=True` (verificando además abriendo el `.xlsx` generado en Excel/LibreOffice).
-- **Responsable:** Humberto (`backend/agents/exports.py`).
-- **Prueba de regresión:** `tests/test_constructor.py::TestIntegridadXmlXlsx` · **Estado:** Abierto.
-
-### SEG-008 · [Alta] Incompatibilidad de sesión impide integrar `frontend/` (`main`) con `backend/` (`62f095b`)
-- **Archivo:** `frontend/app.js` y `frontend/index.html` (`main` `69adea1`, líneas 163–181) vs `backend/routes.py` (`62f095b`, líneas 24–39)
-- **Comportamiento observado:** El backend exige la cookie `HttpOnly` `oficina_session` emitida por `POST /api/sessions` con `{"demo": true}` y rechaza con `403 FORBIDDEN` cualquier `POST /api/commands` cuyo `session_id` no coincida con la cookie. El frontend actual pide pegar un `session_id` manual y no llama a `POST /api/sessions`, por lo que todos los comandos fallan con `403`.
-- **Corrección propuesta:** Añadir en `frontend/` botón/inicio automático contra `POST /api/sessions` (`{"demo": true}`, `credentials: "same-origin"`) según `contracts/contrato-v1.md` hueco 10.
-- **Responsable:** Codex (`frontend/index.html`, `frontend/app.js`).
-- **Prueba de regresión:** `tests/test_flujo_demo.py::TestFlujoDemoHTTP` · **Estado:** Abierto.
-
-### SEG-005 · [Media] `GET /api/files/<file_id>` devuelve HTML `404` y falta endurecimiento de cabeceras/comparación
-- **Archivo:** `backend/routes.py` (líneas 42–48), `backend/services/memoria.py` (línea 173), `backend/app.py` (línea 12) (`62f095b`)
-- **Comportamiento observado:** (1) `abort(404)` devuelve HTML por defecto en lugar de JSON consistente con el contrato (hueco 12–13); (2) la comparación `session_id != cookie` no usa `hmac.compare_digest`; (3) `after_request` incluye `Cache-Control: no-store` pero no `X-Content-Type-Options: nosniff` ni `X-Frame-Options: DENY`.
-- **Corrección propuesta:** Devolver error JSON en `/api/files/<file_id>` (403/404 sin filtrar existencia de archivos ajenos), usar `hmac.compare_digest(session_id, cookie or "")` y agregar `X-Content-Type-Options: nosniff` y `X-Frame-Options: DENY`.
-- **Responsable:** Humberto (`backend/app.py`, `backend/routes.py`, `backend/services/memoria.py`).
-- **Prueba de regresión:** `tests/test_flujo_demo.py::TestFlujoDemoHTTP` · **Estado:** Abierto.
-
-### SEG-007 · [Media] Diferencias de contrato entre `humano/humberto-backend` (`62f095b`) y `contracts/` (`main`)
-- **Archivo:** `backend/services/memoria.py` (líneas 35, 182, 207), `backend/agents/arquitecto.py` (línea 400), `backend/agents/constructor.py` (líneas 465–468, 598)
+### SEG-001 + SEG-010 · [Alta] Bypass de lista blanca de fórmulas (DDE, espacios, rutas) y persistencia vía `import_xlsx`
+- **Archivos:** `contracts/check_examples.py` (líneas 36–39), `backend/agents/formulas.py` (líneas 54–56), `backend/services/importar.py` (líneas 70–74)
 - **Comportamiento observado:**
-  1. `memoria.py` emite código de error `"LIMIT_REACHED"` (no listado en `ERROR_CODES` de `contracts/check_examples.py`).
-  2. `arquitecto.py` / `constructor.py` introducen operación `"explain_result"` (útil para §6 "explicar de dónde salió una cifra", pero aún no documentada en `OPS` de `contracts/contrato-v1.md`).
-  3. `constructor.py` usa encabezados `B1="Ventas"` y `B1="Meta"`, mientras `contracts/datos-demo.json` especifica `B1="Importe"` en ambas hojas.
-  4. `set_formula` y `backend/agents/escucha.py` (con `context: {last_question, last_transcript}`) aún no están presentes.
-- **Corrección propuesta:** Alinear con Claude en un PR conjunto de contrato (`LIMIT_REACHED`, `explain_result`, encabezado `B1`) o ajustar el backend a `contracts/contrato-v1.md`.
-- **Responsable:** Humberto y Claude.
-- **Prueba de regresión:** `tests/test_contrato_y_seguridad.py` · **Estado:** Abierto.
+  - `allowed(formula)` y `formula_ok(f)` aceptan `"=cmd|'/C calc'!A0"`, `"=HYPERLINK (\"http://evil.test\",\"x\")"` y `"='file:///etc/passwd'#$Hoja1.A1"`.
+  - Al subir un `.xlsx` con `=cmd|'/C calc'!A0`, `import_xlsx()` lo guarda en `book.formulas` porque solo valida `allowed()` (y no si `evaluate()` lo parsea). Al exportar, `exports.py` lo vuelve a escribir como fórmula activa en el `.xlsx` descargado.
+- **Corrección propuesta:**
+  1. En `formula_ok()` y `allowed()`: rechazar `|`, `[`, `]`, `://`, `\`, y caracteres de control; cambiar la regex a `r"([A-Z_][A-Z0-9_.]*)\s*\("`.
+  2. En `importar.py`: exigir que la fórmula sea aceptada por el parser (`_Parser` / `evaluate` o validación de tokens) antes de guardarla en `book.formulas`.
+- **Responsable:** Claude (`contracts/`, `formulas.py`, `importar.py`)
+- **Prueba:** `tests/test_contrato_y_seguridad.py::TestSeguridadFormulas`, `tests/test_importar.py::TestSeguridadImportacion` · **Estado:** Abierto
 
-### SEG-002 / SEG-003 / SEG-004 · [Verificados en diseño de `62f095b`]
-- `SEG-002` (`file_id` opaco y aislamiento): `memoria.py` usa `token_urlsafe(24)` y aísla `session.files` por cookie; pendiente verificar tras merge a `main`.
-- `SEG-003` (dictado literal): `arquitecto.py` emite `literal=True` y `exports.py` fuerza `cell.data_type = "s"` para todo `str`; pendiente verificar en integración.
-- `SEG-004` (límites y celdas A1): `memoria.py` valida `<= 2000` chars + sin caracteres de control y `constructor.py` valida `A1..ZZ999`.
+### SEG-011 · [Alta] Denegación de servicio (ReDoS y crash 500) en `formulas.py`
+- **Archivo:** `backend/agents/formulas.py` (líneas 169, 258–259, 290)
+- **Comportamiento observado:**
+  - `_match()` convierte cada `*` del criterio de `COUNTIF`/`SUMIF`/`AVERAGEIF` en `.*` dentro de `re.fullmatch(pattern, ...)`. Un criterio `"****************!"` sobre una cadena de 23 caracteres provoca backtracking exponencial (probado: `16` `*` colgó la ejecución >20 s).
+  - `=10^10000` en `power()` calcula un entero de 33,220 bits; al serializar la respuesta JSON (`jsonify`), Python lanza `ValueError: Exceeds the limit (4300 digits) for integer string conversion` (HTTP 500). Lo mismo aplica a `10 ** int(digits)` en `_round()`.
+- **Corrección propuesta:**
+  1. En `_match()`: colapsar `\*+` consecutivos a `*` antes de construir la regex, limitar longitud de criterio (`<= 200`) o usar un matcher iterativo $O(n \cdot m)$ para `*`/`?`.
+  2. Limitar exponentes (`abs(exp) <= 1000` y resultado `isfinite` y `abs(v) <= 10**12`, o `FormulaError`), y limitar `digits` en `_round()` (`-15 <= digits <= 15`).
+- **Responsable:** Claude / Humberto (`backend/agents/formulas.py`)
+- **Prueba:** `tests/test_constructor.py::TestSeguridadMotorFormulas` · **Estado:** Abierto
 
-### SEG-009 · [Baja] Endurecimiento menor en `frontend/`
-- **Archivo:** `frontend/index.html` (línea 38) y `frontend/app.js` (línea 67) (`main` `69adea1`)
-- **Comportamiento observado:** `<textarea id="transcript">` no tiene `maxlength="2000"`, y `addArtifact()` valida `origin` pero no restringe `url.pathname.startsWith("/api/files/")`.
-- **Corrección propuesta:** Agregar `maxlength="2000"` al textarea y verificar `url.pathname.startsWith("/api/files/")` en `addArtifact()`.
-- **Responsable:** Codex (`frontend/index.html`, `frontend/app.js`).
-- **Prueba de regresión:** `tests/test_contrato_y_seguridad.py::TestSeguridadFrontendEstatica` · **Estado:** Abierto.
+### SEG-012 · [Alta] Agotamiento de CPU/memoria al importar `.xlsx` dispersos o con DTD/entidades XML
+- **Archivo:** `backend/services/importar.py` (líneas 43–68, 143)
+- **Comportamiento observado:**
+  - `ws.iter_rows()` sin `max_row=MAX_ROWS, max_col=MAX_COLS` recorre todas las celdas vacías hasta `ws.max_row × ws.max_column`. Un `.xlsx` de 4,830 bytes con una sola celda en `Z9999` tardó `1.0031 s`; uno en `XFD1048576` bloquea el servidor.
+  - Con `lxml` instalado, `openpyxl.load_workbook()` expande declaraciones `<!DOCTYPE ... <!ENTITY ...>>` dentro de los XML del ZIP (comprobado en prueba: `&test;` se resolvió a `'XXE_LEAK'`), dejando abierta la superficie a XML bombs (Billion Laughs).
+- **Corrección propuesta:**
+  1. En `import_xlsx()`: rechazar cualquier entrada `.xml`/`.rels` dentro del ZIP que contenga `<!DOCTYPE` o `<!ENTITY` (case-insensitive) antes de abrir con `openpyxl` o `python-docx`.
+  2. Pasar `ws.iter_rows(max_row=MAX_ROWS, max_col=MAX_COLS)` (o comprobar `ws.max_row` / `ws.max_column` e iterar `_cells` directamente en `openpyxl`) y contar celdas omitidas de forma segura.
+- **Responsable:** Claude / Humberto (`backend/services/importar.py`)
+- **Prueba:** `tests/test_importar.py::TestSeguridadImportacion` · **Estado:** Abierto
+
+### SEG-006 · [Alta] XML de hojas `.xlsx` con fórmulas contiene prefijos `ns0:`
+- **Archivo:** `backend/agents/exports.py` (líneas 151–170)
+- **Comportamiento observado:** Comprobado hoy al correr `tests/test_constructor.py::TestIntegridadXmlXlsx`: `xl/worksheets/sheet3.xml` se serializa como `<ns0:worksheet xmlns:ns0="...">`, sin registrar namespace por defecto ni `xml_declaration=True`. Excel suele pedir reparar el archivo al abrirlo.
+- **Corrección propuesta:** Registrar `ElementTree.register_namespace("", "http://schemas.openxmlformats.org/spreadsheetml/2006/main")` y `r`, o usar `lxml` / conservar atributos originales del elemento raíz.
+- **Responsable:** Humberto (`backend/agents/exports.py`)
+- **Prueba:** `tests/test_constructor.py::TestIntegridadXmlXlsx` · **Estado:** Abierto
+
+### SEG-013 · [Alta] Cookies de sesión y cuenta sin flag `Secure` detrás del proxy de Render + falta cabeceras HTTP
+- **Archivo:** `backend/app.py`, `backend/routes.py` (líneas 40, 62–63)
+- **Comportamiento observado:** Probado con `X-Forwarded-Proto: https`: `Set-Cookie` se emite sin `; Secure`, porque Flask no tiene configurado `ProxyFix`. En producción (Render termina TLS en el proxy), `request.is_secure` es `False`, dejando las cookies expuestas si alguien accede por HTTP plano. Además faltan `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Content-Security-Policy`.
+- **Corrección propuesta:** Aplicar `werkzeug.middleware.proxy_fix.ProxyFix(app.wsgi_app, x_proto=1, x_host=1)` en `create_app()` y añadir `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer` en `after_request`.
+- **Responsable:** Humberto (`backend/app.py`, `backend/routes.py`)
+- **Prueba:** `tests/test_flujo_demo.py::TestSeguridadHTTP` · **Estado:** Abierto
+
+### SEG-015 · [Media] Agotamiento global de sesiones (`64` sin TTL) y duplicación de archivos en reintentos
+- **Archivo:** `backend/services/memoria.py` (líneas 79, 133), `backend/routes.py` (líneas 45–50, 80, 88, 95, 112, 119)
+- **Comportamiento observado:**
+  1. Comprobado en prueba: crear 64 sesiones sin usar (`POST /api/sessions`) hace que todas las visitas nuevas reciban `429` de forma permanente hasta reiniciar el servidor (no hay expiración por inactividad ni desalojo LRU). Lo mismo aplica a `MAX_USERS = 5000` en `cuentas.py`.
+  2. Comprobado en prueba: reintentar 3 veces el mismo `request_id` idempotente en `/api/commands` ejecuta `accounts.save_file()` 3 veces en `routes.py`, duplicando el archivo en SQLite y desplazando archivos previos del límite de 20.
+  3. `memoria.py` línea 133 compara `session_id != cookie` sin `hmac.compare_digest` y `routes.py` usa `abort(404)` (HTML en lugar de JSON).
+- **Corrección propuesta:** Evicción LRU / TTL (ej. 2 h de inactividad) en `Memory.create`; evitar `save_file` en respuestas cacheadas de `request_id`; usar `hmac.compare_digest`; devolver JSON en errores `404`.
+- **Responsable:** Humberto / Claude (`backend/routes.py`, `backend/services/memoria.py`)
+- **Prueba:** `tests/test_memoria.py`, `tests/test_flujo_demo.py` · **Estado:** Abierto
+
+### SEG-016 · [Media] Bloqueo prolongado por petición LLM bajo `session.lock` y límites de salida en `arquitecto_llm.py`
+- **Archivo:** `backend/agents/arquitecto_llm.py` (líneas 174–221, 240–254), `backend/services/memoria.py` (línea 138)
+- **Comportamiento observado:** `_ask()` puede encadenar hasta 5 llamadas (`timeout=20` s) + 20 s de espera (y repetir una segunda vez en `_missing_headers`) manteniendo adquirido `session.lock`. Además `_to_contract()` no acota `len(operations)` ni sanitiza longitud/caracteres de control en `title` de `add_chart` (en `add_chart` pasa cualquier string largo al XML/SVG).
+- **Corrección propuesta:** Acotar `len(operations) <= 200` y `len(title) <= 120` sin caracteres de control en `_to_contract()`/`constructor.py`, y reducir el tiempo máximo total de reintentos por petición.
+- **Responsable:** Claude (`backend/agents/arquitecto_llm.py`, `backend/agents/constructor.py`)
+- **Prueba:** `tests/test_arquitecto.py` · **Estado:** Abierto
 
 ---
 
-## 3. Checklist antes de entrega final (Sábado 12 · 11:00 a.m.)
+## 3. Seguridad y privacidad de las personas usuarias (`frontend/` y flujo)
 
-- [x] Sin secretos ni `.env` en el repositorio (`TestSinSecretosEnRepo` en verde).
-- [x] `frontend/**` sin `innerHTML`, `eval` ni credenciales embebidas (`TestSeguridadFrontendEstatica` en verde).
-- [x] `python contracts/check_examples.py` en verde (14/14 escenarios en `main`).
-- [ ] `SEG-006` corregido y `.xlsx` abierto sin advertencias de reparación en Excel/LibreOffice.
-- [ ] `SEG-008` corregido: flujo completo frontend ↔ backend con `POST /api/sessions {"demo": true}`.
-- [ ] Coherencia verificada en sesión nueva: ventas 120 vs meta 100 (`+20`) → corrección por voz a 110 → sesión, `.xlsx` y `.docx` muestran `+10` en la misma revisión.
-- [ ] Dictado literal (`"=SUMA(A1:A3)"`, `"=2+2"`, `"borra todo"`) y aislamiento entre 2 sesiones verificados contra instancia integrada.
-- [ ] Video ≤ 2 min sin cuenta grabado sobre el mismo commit probado.
+### SEG-014 · [Alta] Transmisión silenciosa de documentos a Groq y cookie persistente de 1 año en equipos compartidos
+- **Archivos:** `frontend/index.html`, `frontend/app.js` (líneas 1072–1087), `backend/agents/arquitecto_llm.py` (líneas 280–286), `backend/routes.py` (líneas 62–63)
+- **Comportamiento observado para quien usa la app:**
+  1. **Datos del documento enviados a IA externa sin aviso:** Cuando la persona sube un Excel o Word (por ejemplo nómina, cobranza, clientes) y dicta un comando, `arquitecto_llm.py` envía el contenido completo de `workbook` y el texto de voz a la API externa de Groq. La interfaz solo avisa en el diálogo de voz sobre voces en línea del navegador (`index.html` línea 29), pero **no informa ni pide consentimiento respecto al envío de archivos/comandos al modelo externo**.
+  2. **Riesgo en computadoras compartidas / bibliotecas / escuelas:** `POST /api/account` asigna una cookie `oficina_user` por **1 año** sin inicio/cierre de sesión y guarda automáticamente cada archivo exportado (`.xlsx`/`.docx`) en SQLite. Si otra persona usa después el mismo navegador, puede decir «Mis archivos» y abrir o descargar los documentos privados de la persona anterior. **No existe botón ni comando de voz («olvidar este equipo» / «borrar mis archivos») para limpiar la cookie y los archivos guardados.**
+- **Corrección propuesta:**
+  1. Añadir un aviso claro y accesible (leído al subir archivo o en el mensaje inicial/ayuda) indicando si el procesamiento de comandos usa un servicio externo de IA (Groq) y evitar enviar datos confidenciales innecesarios en demo.
+  2. Agregar endpoint `DELETE /api/account` (borra cookie `oficina_user` y registros en SQLite del usuario) + botón/comando de voz «Cerrar sesión y borrar mis datos de este navegador».
+- **Responsable:** Muse / Codex (`frontend/`) y Claude / Humberto (`backend/routes.py`, `backend/services/cuentas.py`)
+- **Estado:** Abierto
+
+### SEG-017 · [Media] Sanitización del nombre de archivo subido y validación en `frontend/app.js`
+- **Archivos:** `backend/services/importar.py` (líneas 98, 108, 166), `frontend/app.js` (líneas 75, 474, 592, 653), `frontend/index.html` (línea 84)
+- **Comportamiento observado:**
+  - `importar.py` usa `file.filename` sin limpiar rutas (`os.path.basename`) ni acotar longitud antes de devolverlo y narrarlo en `speech`.
+  - `frontend/app.js` `addArtifact()` valida `origin` pero no restringe `url.pathname.startsWith("/api/files/")`; `exec(ref)` sin null-check puede lanzar `TypeError` si llega una referencia inesperada; `<textarea id="transcript">` no tiene `maxlength="2000"` (`SEG-009`).
+- **Corrección propuesta:** Normalizar `filename = Path(filename).name[:120]` en `importar.py`; añadir `url.pathname.startsWith("/api/files/")`, guardas contra `null` en `exec(ref)` y `maxlength="2000"` en `index.html`.
+- **Responsable:** Claude (`importar.py`) y Muse/Codex (`frontend/`)
+- **Prueba:** `tests/test_contrato_y_seguridad.py`, `tests/test_importar.py` · **Estado:** Abierto
+
+### SEG-005 / SEG-007 / SEG-008 / SEG-009 · Estado actualizado
+- **`SEG-008` (Sesión frontend ↔ backend):** **RESUELTO** en `main` (`frontend/app.js` ya llama a `POST /api/sessions` con `credentials: "same-origin"`).
+- **`SEG-002`, `SEG-003`, `SEG-004`:** **IMPLEMENTADOS Y VERIFICADOS** en `main` (aislamiento de descargas por cookie, dictado literal con `data_type = "s"`, límites de entrada y celdas `A1:ZZ999`).
+- **`SEG-005` (`abort(404)` HTML y headers):** Sigue **abierto** (incorporado en `SEG-013` y `SEG-015`).
+- **`SEG-007` (Contrato vs backend):** `LIMIT_REACHED`, `explain_result`, `add_chart`, `add_sheet`, `format_cells`, `sort_range` y encabezados de `demo_workbook` (`Ventas`/`Meta` vs `Importe` en `datos-demo.json`) siguen con diferencias respecto a `contracts/check_examples.py` (`ERROR_CODES`, `OPS`).
+- **`SEG-009`:** Incorporado en `SEG-017`.
+
+---
+
+## 4. Nota sobre `codex/panel-deskathon` (`76443b0`)
+
+Revisión preventiva antes de fusionar a `main`:
+- `panel-deska/informe.mjs` valida sucursales (≤ 50, máx 48 chars, sin caracteres de control, importes `0..1e9` con 2 decimales), `panel-deska/app.mjs` usa `textContent` (sin `innerHTML`), y `panel.json` declara `network: []`.
+- **Única observación menor (`SEG-018` · Baja):** en `panel-deska/office.mjs`, el generador propio de XML para Excel/Word debe escapar `& < > " '` en valores de texto de sucursales antes de interpolar en `<t>`/`<v>`, para evitar XML mal formado o inyección XML si una sucursal tiene `&` o `<`.
+
+---
+
+## 5. Checklist de verificación antes de entregar
+
+- [x] `TestSinSecretosEnRepo` y `TestSeguridadFrontendEstatica` en verde (`main` `df4cab8`).
+- [x] `python contracts/check_examples.py` en verde (21/21 escenarios).
+- [x] `node --test frontend/lectura.test.mjs frontend/voz.test.mjs` (9/9) y `backend.test_tablas` (17/17) en verde.
+- [x] Dictado literal (`=SUMA(...)`, `=2+2`), aislamiento entre cuentas y sesiones verificado con pruebas reales en `venv`.
+- [ ] Corregir `SEG-010` / `SEG-001` (bloqueo de DDE en `allowed()` e `import_xlsx()`).
+- [ ] Corregir `SEG-011` (ReDoS en `formulas._match()` y crash de `10^10000`).
+- [ ] Corregir `SEG-012` (límite de iteración `max_row`/`max_col` y rechazo de `<!DOCTYPE`/`<!ENTITY>` en ZIPs).
+- [ ] Corregir `SEG-006` (quitar prefijo `ns0:` en `exports.py`).
+- [ ] Corregir `SEG-013` (`ProxyFix` para cookie `Secure` en Render + headers de seguridad).
+- [ ] Atender `SEG-014` (aviso de envío a IA externa + opción de borrar cuenta/archivos en equipos compartidos).

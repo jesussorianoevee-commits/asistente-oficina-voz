@@ -99,9 +99,10 @@ class TestSeguridadFormulas(unittest.TestCase):
                 )
 
     def test_formulas_en_espanol_rechazadas_en_xlsx(self):
-        # openpyxl requiere funciones en inglés (SUM, no SUMA)
+        # openpyxl requiere funciones en inglés (SUM, no SUMA) y '=' inicial en contrato
         self.assertFalse(is_safe_formula("=SUMA(A1:A3)"))
         self.assertFalse(is_safe_formula("=PROMEDIO(A1:A3)"))
+        self.assertFalse(is_safe_formula("SUM(A1:A3)"))
 
     def test_validacion_celdas_a1_y_limites_anti_dos(self):
         for valid in ("A1", "B2", "D2", "Z1000"):
