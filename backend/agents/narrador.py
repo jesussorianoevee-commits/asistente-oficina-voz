@@ -1,11 +1,13 @@
 def _say(value):
-    if value is None:
+    if value is None or value == "":
         return "vacío"
     return round(value, 2) if isinstance(value, float) else value
 
 
-def narrate(changes, results, artifacts, notes, active, value=None, edited=False):
+def narrate(changes, results, artifacts, notes, active, value=None, edited=False, word=False, formula=False):
     messages = []
+    paragraph = word and active["sheet"] == "Documento"
+    where = f"Párrafo {active['cell'][1:]}" if paragraph else f"{active['sheet']}, {active['cell']}"
     cells = [change for change in changes if not {"chart", "sheet_change", "format"} & set(change)]
     if len(cells) > 1:
         if any(note.startswith(("Generé", "Deshice", "Ordené")) for note in notes):  # la nota ya dice qué pasó
@@ -17,7 +19,9 @@ def narrate(changes, results, artifacts, notes, active, value=None, edited=False
         for change in cells:
             if change["sheet"] == active["sheet"] and change["cell"] == active["cell"]:
                 after = change["after"]
-                if isinstance(after, str) and after.startswith("="):
+                if paragraph:
+                    messages.append(f"{where}. Ahora dice {_say(after)}." if after else f"{where}. Borré el texto.")
+                elif formula and isinstance(after, str) and after.startswith("="):
                     messages.append(f"{change['sheet']}, {change['cell']}: puse la fórmula {after[1:]}.")
                 else:
                     messages.append(
@@ -40,7 +44,8 @@ def narrate(changes, results, artifacts, notes, active, value=None, edited=False
     )
     if messages:
         return " ".join(messages)
-    where = f"{active['sheet']}, {active['cell']}"
     if edited:  # pidió escribir lo que ya estaba: confirmar en vez de solo decir dónde está
         return f"{where} ya tenía {_say(value)}. No hizo falta cambiar nada."
+    if paragraph:
+        return f"{where}. {_say(value)}."
     return f"Celda activa: {where}" + (f", con {_say(value)}." if value is not None else ".")

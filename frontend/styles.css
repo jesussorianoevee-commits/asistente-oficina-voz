@@ -93,6 +93,8 @@ button[aria-pressed="true"] { background: #c43d2a; border-color: #c43d2a; }
 #grid th { background: #f3f3f3; font-weight: 600; color: #444; min-width: 2rem; text-align: center; }
 #grid td.num { text-align: right; }
 #grid td.active { outline: 3px solid #107c41; outline-offset: -3px; }
+#grid .reading td, #grid td.reading { background: #d4e9ff; color: #0b2c4d; }
+#grid td.reading { outline: 3px solid #205e9c; outline-offset: -3px; }
 #grid td.bold { font-weight: 700; }
 #grid td.changed { background: #ffe9a8; animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: #ffb938; } }
@@ -144,4 +146,30 @@ button[aria-pressed="true"] { background: #c43d2a; border-color: #c43d2a; }
 @media (pointer: coarse) {
   button, select, #sheet-tabs button { min-height: 48px; min-width: 48px; }
   textarea { font-size: 1rem; }
+}
+
+#app { min-height: 100dvh; height: auto; }
+#sheet-area { flex: 1 0 16rem; }
+#book { position: absolute; inset: 0; }
+#toolbar, #voicebar, #feedback, #statusbar { overflow-wrap: anywhere; }
+#voice-status { margin: 0; font-weight: 600; color: #15533b; }
+#microphone[aria-pressed="true"] { background: #88311e; border-color: #88311e; }
+#feedback { padding: .75rem 1rem; background: #e8f5ee; color: #103d2b; border-bottom: 1px solid #bcdcca; }
+#status { margin: 0; max-height: 10rem; overflow: auto; font-size: 1.1rem; }
+#feedback button { margin-top: .5rem; }
+#welcome { overflow-y: auto; }
+#welcome-box { margin: auto 1rem; padding: clamp(1rem, 4vw, 2rem); }
+#welcome-title { margin: 0; font-size: 1.55em; line-height: 1.2; }
+#welcome-visual, #confirm-file { background: #0b6334; color: #fff; }
+#welcome-status:empty { display: none; }
+#grid.paragraphs td { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+#grid.paragraphs th[scope="row"] { width: 3rem; }
+#details { max-height: 7rem; overflow: auto; }
+#statusbar { font-size: 1rem; }
+@media (max-width: 600px) {
+  #toolbar, #voicebar { gap: .4rem; }
+  #toolbar button, #voicebar button { padding-inline: .55rem; }
+  #app-title { width: 100%; }
+  #formula-bar { flex-wrap: wrap; }
+  #transcript { min-width: 6rem; }
 }

@@ -22,6 +22,7 @@ class Workbook:
     formulas: dict = field(default_factory=dict)
     charts: list = field(default_factory=list)
     formats: list = field(default_factory=list)  # [{sheet, range, format}] en orden; el último gana
+    word_source: bytes | None = None
 
 
 def demo_workbook():
