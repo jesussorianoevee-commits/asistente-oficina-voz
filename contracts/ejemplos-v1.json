@@ -146,5 +146,75 @@
     "to_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","expected_revision":5,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Presupuesto","cell":"B2","value":110}}],"question":null},
     "from_constructor": {"schema_version":1,"request_id":"cmd-014","session_id":"ses-demo","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null},
     "to_frontend": {"schema_version":1,"request_id":"cmd-014","status":"ok","revision":6,"active":{"sheet":"Presupuesto","cell":"B2"},"changes":[{"sheet":"Presupuesto","cell":"B2","before":100,"after":110}],"results":[{"label":"Desviación de Centro","sheet":"Resumen","cell":"D2","value":10}],"artifacts":[],"question":null,"error":null,"speech":"Cambié la meta de Centro de 100 a 110 en Presupuesto, B2. La desviación es de 10 en Resumen, D2."}
+  },
+  {
+    "name": "blank_set_cell",
+    "note": "v1.2 (decision 14): sesion con {demo:false}, Hoja1 vacia en revision 0; una tabla dictada se arma con varias set_cell atomicas.",
+    "revision_before": 0,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"mode":"command","transcript":"Pon en A1 Producto, en B1 Piezas, en A2 Tornillos y en B2 cuarenta"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"mode":"command","transcript":"Pon en A1 Producto, en B1 Piezas, en A2 Tornillos y en B2 cuarenta","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","expected_revision":0,"decision":"execute","operations":[{"op":"set_cell","args":{"sheet":"Hoja1","cell":"A1","value":"Producto"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"B1","value":"Piezas"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"A2","value":"Tornillos"}},{"op":"set_cell","args":{"sheet":"Hoja1","cell":"B2","value":40}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-101","session_id":"ses-blanca","status":"ok","revision":1,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A1","before":null,"after":"Producto"},{"sheet":"Hoja1","cell":"B1","before":null,"after":"Piezas"},{"sheet":"Hoja1","cell":"A2","before":null,"after":"Tornillos"},{"sheet":"Hoja1","cell":"B2","before":null,"after":40}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-101","status":"ok","revision":1,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A1","before":null,"after":"Producto"},{"sheet":"Hoja1","cell":"B1","before":null,"after":"Piezas"},{"sheet":"Hoja1","cell":"A2","before":null,"after":"Tornillos"},{"sheet":"Hoja1","cell":"B2","before":null,"after":40}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Escribí 4 celdas en Hoja1: A1 Producto, B1 Piezas, A2 Tornillos y B2 40."}
+  },
+  {
+    "name": "add_chart_ok",
+    "note": "v1.2 (decision 15): grafica de barras; es un cambio (revision +1) con la clave chart; anclada en D2.",
+    "revision_before": 3,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"mode":"command","transcript":"Haz una gráfica de barras de las piezas por producto"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"mode":"command","transcript":"Haz una gráfica de barras de las piezas por producto","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","expected_revision":3,"decision":"execute","operations":[{"op":"add_chart","args":{"sheet":"Hoja1","type":"bar","data":"A1:B4","title":"Piezas por producto","anchor":"D2"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-102","session_id":"ses-blanca","status":"ok","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[{"sheet":"Hoja1","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B4","title":"Piezas por producto"}}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-102","status":"ok","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[{"sheet":"Hoja1","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B4","title":"Piezas por producto"}}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Agregué una gráfica de barras, Piezas por producto, con los datos de A1 a B4 en Hoja1, D2."}
+  },
+  {
+    "name": "add_chart_rejected",
+    "note": "v1.2 (decision 15b): circular con dos series (A1:C4) se rechaza; libro intacto.",
+    "revision_before": 4,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"mode":"command","transcript":"Haz una gráfica circular de toda la tabla"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"mode":"command","transcript":"Haz una gráfica circular de toda la tabla","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","expected_revision":4,"decision":"execute","operations":[{"op":"add_chart","args":{"sheet":"Hoja1","type":"pie","data":"A1:C4","title":null,"anchor":"D2"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-103","session_id":"ses-blanca","status":"error","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."}},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-103","status":"error","revision":4,"active":{"sheet":"Hoja1","cell":"D2"},"changes":[],"results":[],"artifacts":[],"question":null,"error":{"code":"INVALID_OPERATION","message":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."},"speech":"Una gráfica circular usa una sola columna de números. Dime cuál columna quieres."}
+  },
+  {
+    "name": "add_sheet_cross_sum",
+    "note": "v1.2.1 (decisiones 17 y 18): hoja nueva, sumas de otras hojas y grafica en la hoja nueva, todo en una solicitud atomica.",
+    "revision_before": 2,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-104","session_id":"ses-demo","expected_revision":2,"mode":"command","transcript":"Crea una hoja Totales con la suma de ventas y la suma de presupuesto, y hazle una gráfica de barras"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-104","session_id":"ses-demo","expected_revision":2,"mode":"command","transcript":"Crea una hoja Totales con la suma de ventas y la suma de presupuesto, y hazle una gráfica de barras","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-104","session_id":"ses-demo","expected_revision":2,"decision":"execute","operations":[{"op":"add_sheet","args":{"name":"Totales"}},{"op":"set_cell","args":{"sheet":"Totales","cell":"A1","value":"Concepto"}},{"op":"set_cell","args":{"sheet":"Totales","cell":"B1","value":"Total"}},{"op":"set_cell","args":{"sheet":"Totales","cell":"A2","value":"Ventas"}},{"op":"set_formula","args":{"sheet":"Totales","cell":"B2","formula":"=SUM(Ventas!B2:B3)"}},{"op":"set_cell","args":{"sheet":"Totales","cell":"A3","value":"Presupuesto"}},{"op":"set_formula","args":{"sheet":"Totales","cell":"B3","formula":"=SUM(Presupuesto!B2:B3)"}},{"op":"add_chart","args":{"sheet":"Totales","type":"bar","data":"A1:B3","title":"Ventas contra presupuesto","anchor":"D2"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-104","session_id":"ses-demo","status":"ok","revision":3,"active":{"sheet":"Totales","cell":"D2"},"changes":[{"sheet":"Totales","cell":"A1","before":null,"after":null,"sheet_change":"added"},{"sheet":"Totales","cell":"A1","before":null,"after":"Concepto"},{"sheet":"Totales","cell":"B1","before":null,"after":"Total"},{"sheet":"Totales","cell":"A2","before":null,"after":"Ventas"},{"sheet":"Totales","cell":"B2","before":null,"after":"=SUM(Ventas!B2:B3)"},{"sheet":"Totales","cell":"A3","before":null,"after":"Presupuesto"},{"sheet":"Totales","cell":"B3","before":null,"after":"=SUM(Presupuesto!B2:B3)"},{"sheet":"Totales","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B3","title":"Ventas contra presupuesto"}}],"results":[{"label":"Resultado de B2","sheet":"Totales","cell":"B2","value":210},{"label":"Resultado de B3","sheet":"Totales","cell":"B3","value":180}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-104","status":"ok","revision":3,"active":{"sheet":"Totales","cell":"D2"},"changes":[{"sheet":"Totales","cell":"A1","before":null,"after":null,"sheet_change":"added"},{"sheet":"Totales","cell":"A1","before":null,"after":"Concepto"},{"sheet":"Totales","cell":"B1","before":null,"after":"Total"},{"sheet":"Totales","cell":"A2","before":null,"after":"Ventas"},{"sheet":"Totales","cell":"B2","before":null,"after":"=SUM(Ventas!B2:B3)"},{"sheet":"Totales","cell":"A3","before":null,"after":"Presupuesto"},{"sheet":"Totales","cell":"B3","before":null,"after":"=SUM(Presupuesto!B2:B3)"},{"sheet":"Totales","cell":"D2","before":null,"after":null,"chart":{"type":"bar","data":"A1:B3","title":"Ventas contra presupuesto"}}],"results":[{"label":"Resultado de B2","sheet":"Totales","cell":"B2","value":210},{"label":"Resultado de B3","sheet":"Totales","cell":"B3","value":180}],"artifacts":[],"question":null,"error":null,"speech":"Creé la hoja Totales. Agregué una gráfica de barras, Ventas contra presupuesto, con los datos de A1:B3 en Totales, D2. Resultado de B2: 210. Resultado de B3: 180."}
+  },
+  {
+    "name": "sumif_iferror",
+    "note": "v1.3 (decision 19): SUMAR.SI dicho en espanol se guarda en ingles.",
+    "revision_before": 5,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-105","session_id":"ses-blanca","expected_revision":5,"mode":"command","transcript":"Suma solo las ventas de Centro en C8"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-105","session_id":"ses-blanca","expected_revision":5,"mode":"command","transcript":"Suma solo las ventas de Centro en C8","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-105","session_id":"ses-blanca","expected_revision":5,"decision":"execute","operations":[{"op":"set_formula","args":{"sheet":"Hoja1","cell":"C8","formula":"=IFERROR(SUMIF(A2:A6,\"Centro\",B2:B6),0)"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-105","session_id":"ses-blanca","status":"ok","revision":6,"active":{"sheet":"Hoja1","cell":"C8"},"changes":[{"sheet":"Hoja1","cell":"C8","before":null,"after":"=IFERROR(SUMIF(A2:A6,\"Centro\",B2:B6),0)"}],"results":[{"label":"Resultado de C8","sheet":"Hoja1","cell":"C8","value":150}],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-105","status":"ok","revision":6,"active":{"sheet":"Hoja1","cell":"C8"},"changes":[{"sheet":"Hoja1","cell":"C8","before":null,"after":"=IFERROR(SUMIF(A2:A6,\"Centro\",B2:B6),0)"}],"results":[{"label":"Resultado de C8","sheet":"Hoja1","cell":"C8","value":150}],"artifacts":[],"question":null,"error":null,"speech":"Hoja1, C8: puse la fórmula IFERROR(SUMIF(A2:A6,\"Centro\",B2:B6),0). Resultado de C8: 150 en Hoja1, C8."}
+  },
+  {
+    "name": "format_currency",
+    "note": "v1.3 (decision 20): formato de moneda; es un cambio con la clave format.",
+    "revision_before": 6,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-106","session_id":"ses-blanca","expected_revision":6,"mode":"command","transcript":"Ponle formato de pesos a los montos"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-106","session_id":"ses-blanca","expected_revision":6,"mode":"command","transcript":"Ponle formato de pesos a los montos","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-106","session_id":"ses-blanca","expected_revision":6,"decision":"execute","operations":[{"op":"format_cells","args":{"sheet":"Hoja1","range":"B2:B6","format":"currency"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-106","session_id":"ses-blanca","status":"ok","revision":7,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"B2","before":null,"after":null,"format":{"range":"B2:B6","format":"currency"}}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-106","status":"ok","revision":7,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"B2","before":null,"after":null,"format":{"range":"B2:B6","format":"currency"}}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Di formato de moneda a Hoja1, B2:B6."}
+  },
+  {
+    "name": "sort_desc",
+    "note": "v1.3 (decision 21): ordenar de mayor a menor; la fila 1 es encabezado y no se mueve.",
+    "revision_before": 7,
+    "frontend_request": {"schema_version":1,"request_id":"cmd-107","session_id":"ses-blanca","expected_revision":7,"mode":"command","transcript":"Ordena la tabla de mayor a menor por monto"},
+    "to_arquitecto": {"schema_version":1,"request_id":"cmd-107","session_id":"ses-blanca","expected_revision":7,"mode":"command","transcript":"Ordena la tabla de mayor a menor por monto","locale":"es-MX"},
+    "to_constructor": {"schema_version":1,"request_id":"cmd-107","session_id":"ses-blanca","expected_revision":7,"decision":"execute","operations":[{"op":"sort_range","args":{"sheet":"Hoja1","range":"A1:B3","column":"B","order":"desc"}}],"question":null},
+    "from_constructor": {"schema_version":1,"request_id":"cmd-107","session_id":"ses-blanca","status":"ok","revision":8,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A2","before":"Luz","after":"Renta"},{"sheet":"Hoja1","cell":"B2","before":900,"after":8000},{"sheet":"Hoja1","cell":"A3","before":"Renta","after":"Luz"},{"sheet":"Hoja1","cell":"B3","before":8000,"after":900}],"results":[],"artifacts":[],"question":null,"error":null},
+    "to_frontend": {"schema_version":1,"request_id":"cmd-107","status":"ok","revision":8,"active":{"sheet":"Hoja1","cell":"B2"},"changes":[{"sheet":"Hoja1","cell":"A2","before":"Luz","after":"Renta"},{"sheet":"Hoja1","cell":"B2","before":900,"after":8000},{"sheet":"Hoja1","cell":"A3","before":"Renta","after":"Luz"},{"sheet":"Hoja1","cell":"B3","before":8000,"after":900}],"results":[],"artifacts":[],"question":null,"error":null,"speech":"Ordené Hoja1, A1:B3 por la columna B, de mayor a menor."}
   }
 ]

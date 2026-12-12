@@ -4,56 +4,116 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oficina por voz</title>
+  <meta name="theme-color" content="#107c41">
+  <meta name="description" content="Abre, escucha y edita documentos de Excel y Word por voz.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Oficina por voz</h1>
-      <p>Analiza ventas por sucursal, corrige cifras y descarga archivos editables.</p>
-    </header>
-    <section aria-labelledby="session-title">
-      <h2 id="session-title">Sesión de trabajo</h2>
+  <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-text" hidden>
+    <div id="welcome-box">
+      <h1 id="welcome-title">Bienvenido a Oficina por voz</h1>
+      <p id="welcome-text">Hola. ¿Quieres que te acompañe en voz alta? Dime «sí» para escuchar la guía o «no» si prefieres tu lector de pantalla. También puedes elegir con Tab y Enter.</p>
+      <div id="welcome-buttons">
+        <button id="welcome-visual" type="button">Sí, activar la guía por voz</button>
+        <button id="welcome-voz" type="button">No, usar sin narración</button>
+      </div>
+      <p id="welcome-status" role="status"></p>
+    </div>
+  </div>
+  <dialog id="voice-dialog" aria-labelledby="voice-title" aria-describedby="voice-info">
+    <h2 id="voice-title">Elige cómo quieres escucharme</h2>
+    <p id="voice-info">Puedes probar varias voces antes de guardar. Las voces en línea pueden enviar el texto al servicio de voz de tu navegador.</p>
+    <label for="voice-choice">Voz en español</label>
+    <select id="voice-choice"></select>
+    <label for="voice-speed">Velocidad de lectura</label>
+    <select id="voice-speed"></select>
+    <p id="voice-tip" role="status"></p>
+    <div>
+      <button type="button" id="voice-sample">Escuchar muestra</button>
+      <button type="button" id="voice-save">Guardar</button>
+      <button type="button" id="voice-cancel">Cancelar</button>
+    </div>
+  </dialog>
+  <div id="app">
+    <header id="toolbar" aria-label="Barra de herramientas">
+      <span id="app-title">Oficina por voz</span>
       <form id="session">
-        <label for="session-id">Identificador de sesión</label>
-        <input id="session-id" required autocomplete="off" spellcheck="false">
-        <label for="revision">Revisión actual del libro</label>
-        <input id="revision" type="number" required min="0" step="1" value="0">
-        <button>Conectar sesión</button>
+        <button id="start-session" value="demo">Demo de ventas</button>
+        <button id="start-blank" value="blank">Hoja en blanco</button>
       </form>
-    </section>
-    <section aria-labelledby="command-title">
-      <h2 id="command-title">Solicitar un trabajo</h2>
-      <form id="command">
-        <fieldset id="controls" disabled>
-          <legend>Entrada</legend>
-          <label for="mode">Modo</label>
+      <label class="toggle"><input id="narration" type="checkbox" checked> Leer en voz alta</label>
+      <button id="voice-settings" type="button" aria-haspopup="dialog">Ajustar voz</button>
+      <button id="upload-button" type="button" disabled>Subir archivo</button>
+      <button id="folder-button" type="button" disabled hidden>Vincular carpeta</button>
+      <input id="file-input" hidden multiple type="file" accept=".xlsx,.docx" aria-label="Elegir archivos de Excel o Word">
+      <button id="change-mode" type="button">Cambiar modo</button>
+      <button id="install-app" type="button" hidden>Instalar app</button>
+      <ul id="artifacts" aria-label="Archivos para descargar"></ul>
+    </header>
+    <form id="command" aria-label="Solicitar un trabajo">
+      <fieldset id="controls" disabled>
+        <div id="voicebar">
+          <button id="microphone" type="button" aria-pressed="false" aria-keyshortcuts="Alt+M">Micrófono</button>
+          <button id="dictate-table" type="button" aria-pressed="false">Dictar tabla</button>
+          <button id="templates" type="button">Plantillas</button>
+          <button id="pivot-table" type="button">Tabla dinámica</button>
+          <button id="create-chart" type="button">Graficar</button>
+          <button id="repeat" type="button">Repetir</button>
+          <button id="stop-reading" type="button" aria-keyshortcuts="Escape">Detener lectura</button>
+          <button id="help" type="button">Ayuda</button>
+          <label for="mode" class="visually-hidden">Modo de entrada</label>
           <select id="mode">
             <option value="command">Comando</option>
-            <option value="dictation">Dictado en la celda activa</option>
+            <option value="dictation">Dictar una frase</option>
           </select>
-          <button id="microphone" type="button" aria-pressed="false">Micrófono</button>
-          <label for="transcript">Solicitud</label>
-          <textarea id="transcript" rows="3" required></textarea>
-          <button id="send">Enviar solicitud</button>
-          <button id="retry" type="button" hidden>Reintentar solicitud</button>
-        </fieldset>
-      </form>
-      <label class="toggle"><input id="narration" type="checkbox" checked> Leer respuestas en voz alta</label>
-      <p id="voice-status" role="status">Activa el micrófono para enviar comandos por voz. Di «Pausa el micrófono» para detenerlo.</p>
-      <p>Por ejemplo, «Compara las ventas con el presupuesto por sucursal».</p>
-    </section>
-    <section aria-labelledby="result-title">
-      <h2 id="result-title">Resultado</h2>
-      <p id="status" role="status" aria-atomic="true">Conecta una sesión para empezar.</p>
+          <p id="voice-status" role="status">Alt + M activa o pausa el micrófono.</p>
+        </div>
+        <div id="table-capture" hidden>
+          <strong>Dictando tabla</strong>
+          <span id="table-preview"></span>
+          <button id="finish-table" type="button">Fin de tabla</button>
+          <button id="cancel-table" type="button">Cancelar</button>
+        </div>
+        <div id="formula-bar" aria-label="Barra de fórmulas">
+          <span id="cell-ref" aria-label="Celda activa">A1</span>
+          <label for="transcript" class="visually-hidden">Solicitud</label>
+          <textarea id="transcript" rows="1" required placeholder="Di o escribe tu solicitud…"></textarea>
+          <button id="send">Enviar</button>
+          <button id="retry" type="button" hidden>Reintentar</button>
+        </div>
+      </fieldset>
+      <div id="feedback">
+        <p id="status" role="status" aria-atomic="true">Inicia una sesión para empezar.</p>
+        <button id="confirm-file" type="button" hidden>Sí, abrir</button>
+        <button id="cancel-file" type="button" hidden>Cancelar</button>
+      </div>
+    </form>
+    <main id="sheet-area">
+      <div id="empty-state">
+        <p>Inicia con la demo de ventas o con una hoja en blanco para empezar.</p>
+        <p>Prueba «Plantilla de mantenimiento», «Tabla dinámica de MRO» o «Tabla dinámica por vendedor, suma el importe». Responde a las preguntas o di «cancelar».</p>
+        <p>Para escuchar el libro di «Léeme la tabla», «Léeme la fila 2», «Dónde estoy», «Repite» o «Ayuda». Escape calla la voz.</p>
+        <p>Para trabajar sobre un Excel que ya tienes, o para que te lean un Word, di «Sube un archivo».</p>
+      </div>
+      <section aria-labelledby="book-title" id="book" hidden>
+        <h2 id="book-title" class="visually-hidden">Contenido del archivo</h2>
+        <div class="grid-wrap"><table id="grid"></table></div>
+        <div id="charts" role="region" aria-label="Gráficas de la hoja"></div>
+      </section>
+    </main>
+    <div id="sheet-tabs-bar"><div id="sheet-tabs" role="group" aria-label="Hojas del libro"></div></div>
+    <footer id="statusbar">
       <p id="active"></p>
-      <ul id="details"></ul>
-    </section>
-    <section aria-labelledby="files-title">
-      <h2 id="files-title">Archivos para descargar</h2>
-      <ul id="artifacts"></ul>
-    </section>
-  </main>
+      <p id="revision" hidden></p>
+      <details id="change-log">
+        <summary>Ver cambios y resultados</summary>
+        <ul id="details"></ul>
+      </details>
+    </footer>
+  </div>
 </body>
 </html>
