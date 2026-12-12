@@ -1,0 +1,27 @@
+body {
+  margin: 0;
+  color: var(--deska-text, #102e31);
+  background: var(--deska-bg, white);
+  font: 0.9rem/1.45 var(--deska-font-ui, system-ui);
+}
+main { padding: 1rem; }
+header, form, .acciones { display: flex; align-items: center; gap: .6rem; }
+h1 { font-size: 1.18rem; margin: 0; }
+#balance { font-size: 1.05rem; font-weight: 600; }
+.tabla { overflow: auto; max-height: 35vh; border: 1px solid var(--deska-border); border-radius: .6rem; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: .5rem; border-bottom: 1px solid var(--deska-border); }
+th:first-child { text-align: left; overflow-wrap: anywhere; min-width: 5rem; }
+thead { position: sticky; top: 0; background: var(--deska-surface, #eef6f4); }
+form, .acciones { margin-top: .9rem; flex-wrap: wrap; align-items: end; }
+label { flex: 1 1 7rem; min-width: 0; }
+input, select { display: block; width: 100%; box-sizing: border-box; }
+button, select, input {
+  color: inherit; background: var(--deska-surface, white); border: 1px solid currentColor;
+  border-radius: .4rem; font: inherit; min-height: 2.5rem; padding: .4rem .6rem;
+}
+button, summary { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+#aplicar { background: var(--deska-text, #102e31); color: var(--deska-bg, white); }
+:focus-visible { outline: 3px solid var(--deska-focus, #00786f); outline-offset: 2px; }
+#aviso { min-height: 1.5em; overflow-wrap: anywhere; }
