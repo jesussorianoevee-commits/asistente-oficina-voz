@@ -288,7 +288,7 @@ function showRevision() {
 }
 
 function listen() {
-  if (!recognition || !handsFree || listening || speaking || busy || pending || selecting || voiceDialog.open) return;
+  if (!recognition || !handsFree || listening || (speaking && !bargeIn) || busy || pending || selecting || voiceDialog.open) return;
   try {
     voiceDetected = false;
     recognition.start();
@@ -409,6 +409,28 @@ const MIC_BLOCKED = isAndroid
     "En Windows revisa también Configuración, Privacidad y seguridad, Micrófono, y deja activado el acceso para el navegador.";
 
 
+// La persona puede hablar encima de la voz: se calla y la escucha (en Android el micrófono corta el audio, ahí no).
+const bargeIn = !isAndroid;
+// Espera esta pausa antes de enviar, para no cortar a quien da especificaciones largas con pausas.
+const PAUSE_MS = 1600;
+const STOP_WORDS = /^(ya|alto|para|espera|esperate|calla|callate|basta|silencio)$/;
+let heard = "", sendTimer = null, speechText = "";
+
+// La bocina se cuela al micrófono: si casi todo lo oído está en lo que se está leyendo, es eco.
+function isEcho(said) {
+  const words = plainText(said).split(" ").filter((w) => w.length > 2);
+  if (!words.length) return true;
+  const reading = new Set(plainText(speechText).split(" "));
+  return words.filter((w) => reading.has(w)).length / words.length >= 0.5;
+}
+
+function flushHeard() {
+  sendTimer = null;
+  const value = heard;
+  heard = "";
+  if (value) submit(value, true);
+}
+
 let lastMessage = "";
 const SPEECH_ERROR = "Se interrumpió la lectura. Pulsa Repetir o usa tu lector de pantalla.";
 let silentTurns = 0;
@@ -459,7 +481,8 @@ function announce(message, continuous = false, remember = true) {
     return;
   }
   speaking = true;
-  if (listening) recognition.abort();
+  speechText = message;
+  if (listening && !bargeIn) recognition.abort();
   speaker.play(message, voiceName, rate, continuous);
 }
 
@@ -614,7 +637,7 @@ function help() {
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
     : "Pregunta «¿qué plantillas hay?» y elige por nombre o número. Para resumir datos di «tabla dinámica por sucursal, suma ventas». También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
-    " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer» o «descarga una copia». Escape detiene la lectura.";
+    " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer» o «descarga una copia». Puedes hablarme encima para interrumpirme, o decir «espera». Escape detiene la lectura.";
 }
 
 function readAloud(plain) {
@@ -952,23 +975,43 @@ retry.addEventListener("click", () => {
 
 if (recognition) {
   recognition.lang = "es-MX";
+  recognition.continuous = !isAndroid;  // en Android «continuous» repite resultados; ahí se junta entre reinicios
+  recognition.interimResults = true;
   recognition.onstart = () => {
     byId("voice-status").textContent = "Escuchando.";
   };
   recognition.onresult = (event) => {
-    if (speaking || selecting || !handsFree || voiceDialog.open) return;
+    if (selecting || !handsFree || voiceDialog.open) return;
+    let final = "", interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const text = event.results[i][0].transcript.trim();
+      if (event.results[i].isFinal === false) interim += " " + text; else final += " " + text;
+    }
+    final = final.trim();
+    interim = interim.trim();
+    const said = final || interim;
+    if (!said) return;
+    const stopWord = STOP_WORDS.test(plainText(said));
+    if (speaking) {
+      if (!stopWord && isEcho(said)) return;
+      silence();  // la persona empezó a hablar: la voz se calla y la escucha
+      byId("voice-status").textContent = "Te escucho.";
+    }
     silentTurns = 0;
-    if (welcomeOpen) {
-      voiceDetected = true;
-      answerWelcome(event.results[event.resultIndex][0].transcript);
+    voiceDetected = true;
+    if (stopWord) {
+      if (final) heard = "";
       return;
     }
-    if (!handsFree || busy || pending) return;
-    voiceDetected = true;
-    transcript.value = Array.from(event.results).slice(event.resultIndex)
-      .filter(result => result.isFinal !== false).map(result => result[0].transcript.trim()).join(" ");
-    if (!transcript.value) return;
-    submit(transcript.value, true);
+    if (welcomeOpen) {
+      if (final) answerWelcome(final);
+      return;
+    }
+    if (busy || pending) return;
+    if (final) heard = (heard + " " + final).trim();
+    transcript.value = (heard + " " + (final ? "" : interim)).trim();
+    clearTimeout(sendTimer);  // sigue hablando: se espera a que termine la idea
+    sendTimer = setTimeout(flushHeard, PAUSE_MS);
   };
   recognition.onerror = ({ error }) => {
     if (error === "aborted" || error === "no-speech") return;
@@ -986,7 +1029,7 @@ if (recognition) {
   recognition.onend = () => {
     listening = false;
     if (!handsFree || selecting || voiceDialog.open) return;
-    if (busy || speaking || pending) {
+    if (busy || pending || (speaking && !bargeIn)) {
       byId("voice-status").textContent = "Micrófono en pausa mientras se procesa la solicitud.";
     } else if (!voiceDetected && ++silentTurns >= 3) {
       const message = "No detecté voz. Pausé el micrófono. Pulsa Alt y M para reactivarlo.";
