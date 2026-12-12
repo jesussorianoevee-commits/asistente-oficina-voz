@@ -1,14 +1,16 @@
-"""Importa un .xlsx subido al libro interno de la sesión (valores, fórmulas, pestañas)."""
+"""Convierte archivos de Excel y Word al libro de trabajo de la sesión."""
 
 from datetime import date, datetime, time
 from io import BytesIO
 from math import isfinite
+from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
 from ..agents.constructor import Workbook
 from ..agents.formulas import allowed, normalize, recalc
+from ..agents.word import table_cells, table_value
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SHEETS, MAX_ROWS, MAX_COLS, MAX_CELLS = 10, 999, 702, 20000  # A1:ZZ999 es el límite del contrato
@@ -29,13 +31,22 @@ def _value(v):
 
 
 def import_xlsx(filename, data):
-    """Devuelve (Workbook, resumen). Lanza UploadError con mensaje en español. Un .docx se abre para leerlo."""
+    """Devuelve (Workbook, resumen). Lanza UploadError con mensaje en español."""
     if not isinstance(filename, str) or not filename.lower().endswith((".xlsx", ".docx")):
         raise UploadError("Solo puedo abrir archivos de Excel (.xlsx) o de Word (.docx).")
     if not data:
         raise UploadError("El archivo está vacío.")
     if len(data) > MAX_BYTES:
         raise UploadError("El archivo es demasiado grande. El máximo es 2 megabytes.")
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 1500 or sum(item.file_size for item in entries) > 32 * 1024 * 1024:
+                raise UploadError("El documento descomprimido es demasiado grande. Divide el archivo.")
+            if any(item.filename.lower().endswith("vbaproject.bin") for item in entries):
+                raise UploadError("Guarda una copia del documento sin macros para abrirla.")
+    except BadZipFile:
+        raise UploadError("El archivo está dañado. Intenta abrir otra copia.") from None
     if filename.lower().endswith(".docx"):
         return import_docx(filename, data)
     try:
@@ -93,39 +104,41 @@ def import_xlsx(filename, data):
 
 
 def import_docx(filename, data):
-    """Word solo para leerlo en voz alta: párrafo N en la fila N de la hoja Documento,
-    y cada tabla en su propia hoja. Editar el Word por voz es otro flujo (no entra)."""
+    """Conserva el original para aplicar solo los cambios aprobados al exportar."""
     from docx import Document
 
     try:
         doc = Document(BytesIO(data))
+        paragraphs = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+        if len(paragraphs) > MAX_ROWS or len(doc.tables) >= MAX_SHEETS:
+            raise UploadError("Este Word supera los 999 párrafos o las 9 tablas. Divide el documento.")
+        sheets = {"Documento": {f"A{i}": text for i, text in enumerate(paragraphs, 1)}}
+        total = len(paragraphs)
+        for n, table in enumerate(doc.tables, 1):
+            if len(table.rows) > MAX_ROWS or len(table.columns) > MAX_COLS:
+                raise UploadError(f"La tabla {n} tiene más de 999 filas o 702 columnas.")
+            cells = {}
+            for ref, cell in table_cells(table):
+                total += 1
+                if total > MAX_CELLS:
+                    raise UploadError("El documento supera las veinte mil celdas y párrafos.")
+                if cell.text.strip():
+                    cells[ref] = table_value(cell.text)
+            sheets[f"Tabla {n}"] = cells
+    except UploadError:
+        raise
     except Exception:  # python-docx lanza varios tipos con archivos dañados
-        raise UploadError("No pude abrir el archivo. Parece dañado o no es un Word válido.")
-    paragraphs = [p.text.strip()[:2000] for p in doc.paragraphs if p.text.strip()]
-    paragraphs = paragraphs[:MAX_ROWS]
-    sheets = {"Documento": {f"A{i}": t for i, t in enumerate(paragraphs, 1)}}
-    for n, table in enumerate(doc.tables[:MAX_SHEETS - 1], 1):
-        cells = {}
-        for r, row in enumerate(table.rows[:MAX_ROWS], 1):
-            for c, cell in enumerate(row.cells[:MAX_COLS], 1):
-                text = cell.text.strip()[:2000]
-                if text:
-                    cells[f"{get_column_letter(c)}{r}"] = _number(text)
-        sheets[f"Tabla {n}"] = cells
-    book = Workbook(sheets, {"sheet": "Documento", "cell": "A1"})
+        raise UploadError("No pude abrir el archivo. Parece dañado o no es un Word válido.") from None
+    book = Workbook(sheets, {"sheet": "Documento", "cell": "A1"}, word_source=data)
     tables = len(sheets) - 1
     speech = f"Abrí {filename}. Tiene {len(paragraphs)} {'párrafo' if len(paragraphs) == 1 else 'párrafos'}"
     speech += f" y {tables} {'tabla' if tables == 1 else 'tablas'}." if tables else "."
     if paragraphs:
-        speech += f" Empieza así: {paragraphs[0][:300]}. Di «Léeme la fila 2» para el segundo párrafo, o «Léeme la tabla» para todo."
+        speech += f" Empieza así: {paragraphs[0][:180]}. Di «Lee el párrafo uno» o «Cambia el párrafo uno por», seguido del texto."
+    else:
+        speech += " Di «Agrega un párrafo» seguido del texto."
+    if tables:
+        speech += " Para consultar una tabla di «Lee la celda A1 de la tabla uno»."
+    speech += " Para guardar la copia di «Exporta Word»."
     return book, {"filename": filename, "sheets": list(sheets), "rows": len(paragraphs), "columns": 1,
                   "headers": [], "skipped": 0, "speech": speech}
-
-
-def _number(text):
-    """Las cifras de una tabla de Word llegan como texto: «1,250.50» -> 1250.5 para poder sumarlas."""
-    try:
-        value = float(text.replace(",", "").replace("$", "").strip())
-    except ValueError:
-        return text
-    return int(value) if value.is_integer() else value

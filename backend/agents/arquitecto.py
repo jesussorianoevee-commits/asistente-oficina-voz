@@ -85,8 +85,8 @@ def _number(words):
     return -value if negative else value
 
 
-def _operation(name, **args):
-    return {"op": name, "args": args}
+def _operation(op, **args):
+    return {"op": op, "args": args}
 
 
 def _branches(sheet):

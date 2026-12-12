@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oficina por voz</title>
   <meta name="theme-color" content="#107c41">
-  <meta name="description" content="Excel por voz para personas ciegas o con baja visión.">
+  <meta name="description" content="Abre, escucha y edita documentos de Excel y Word por voz.">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
@@ -16,11 +16,12 @@
   <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-text" hidden>
     <div id="welcome-box">
       <h1 id="welcome-title">Bienvenido a Oficina por voz</h1>
-      <p id="welcome-text">Es gratis y no necesitas registrarte. ¿Tienes alguna discapacidad visual? Responde «sí» o «no» en voz alta, o elige un botón.</p>
+      <p id="welcome-text">¿Quieres que te guíe en voz alta? Di «sí» para escuchar cada paso o «no» para usar tu lector de pantalla. También puedes elegir con Tab y Enter.</p>
       <div id="welcome-buttons">
-        <button id="welcome-visual" type="button">Sí, tengo discapacidad visual</button>
-        <button id="welcome-voz" type="button">No, solo quiero usar comandos de voz</button>
+        <button id="welcome-visual" type="button">Sí, activar la guía por voz</button>
+        <button id="welcome-voz" type="button">No, usar sin narración</button>
       </div>
+      <p id="welcome-status" role="status"></p>
     </div>
   </div>
   <div id="app">
@@ -32,7 +33,8 @@
       </form>
       <label class="toggle"><input id="narration" type="checkbox" checked> Leer en voz alta</label>
       <button id="upload-button" type="button" disabled>Subir archivo</button>
-      <input id="file-input" class="visually-hidden" type="file" accept=".xlsx,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Elegir un archivo de Excel o de Word para subir">
+      <button id="folder-button" type="button" disabled hidden>Vincular carpeta</button>
+      <input id="file-input" hidden multiple type="file" accept=".xlsx,.docx" aria-label="Elegir archivos de Excel o Word">
       <button id="change-mode" type="button">Cambiar modo</button>
       <button id="install-app" type="button" hidden>Instalar app</button>
       <ul id="artifacts" aria-label="Archivos para descargar"></ul>
@@ -40,12 +42,24 @@
     <form id="command" aria-label="Solicitar un trabajo">
       <fieldset id="controls" disabled>
         <div id="voicebar">
-          <button id="microphone" type="button" aria-pressed="false">Micrófono</button>
+          <button id="microphone" type="button" aria-pressed="false" aria-keyshortcuts="Alt+M">Micrófono</button>
+          <button id="dictate-table" type="button" aria-pressed="false">Dictar tabla</button>
+          <button id="create-chart" type="button">Graficar</button>
+          <button id="repeat" type="button">Repetir</button>
+          <button id="stop-reading" type="button" aria-keyshortcuts="Escape">Detener lectura</button>
+          <button id="help" type="button">Ayuda</button>
           <label for="mode" class="visually-hidden">Modo de entrada</label>
           <select id="mode">
             <option value="command">Comando</option>
-            <option value="dictation">Dictado en la celda activa</option>
+            <option value="dictation">Dictar una frase</option>
           </select>
+          <p id="voice-status" role="status">Alt + M activa o pausa el micrófono.</p>
+        </div>
+        <div id="table-capture" hidden>
+          <strong>Dictando tabla</strong>
+          <span id="table-preview"></span>
+          <button id="finish-table" type="button">Fin de tabla</button>
+          <button id="cancel-table" type="button">Cancelar</button>
         </div>
         <div id="formula-bar" aria-label="Barra de fórmulas">
           <span id="cell-ref" aria-label="Celda activa">A1</span>
@@ -55,6 +69,11 @@
           <button id="retry" type="button" hidden>Reintentar</button>
         </div>
       </fieldset>
+      <div id="feedback">
+        <p id="status" role="status" aria-atomic="true">Inicia una sesión para empezar.</p>
+        <button id="confirm-file" type="button" hidden>Sí, abrir</button>
+        <button id="cancel-file" type="button" hidden>Cancelar</button>
+      </div>
     </form>
     <main id="sheet-area">
       <div id="empty-state">
@@ -64,18 +83,19 @@
         <p>Para trabajar sobre un Excel que ya tienes, o para que te lean un Word, di «Sube un archivo».</p>
       </div>
       <section aria-labelledby="book-title" id="book" hidden>
-        <h2 id="book-title" class="visually-hidden">Libro de Excel en vivo</h2>
+        <h2 id="book-title" class="visually-hidden">Contenido del archivo</h2>
         <div class="grid-wrap"><table id="grid"></table></div>
-        <div id="charts"></div>
+        <div id="charts" role="region" aria-label="Gráficas de la hoja"></div>
       </section>
     </main>
     <div id="sheet-tabs-bar"><div id="sheet-tabs" role="group" aria-label="Hojas del libro"></div></div>
     <footer id="statusbar">
-      <p id="status" role="status" aria-atomic="true">Inicia una sesión para empezar.</p>
-      <p id="voice-status" role="status">Activa el micrófono para enviar comandos por voz. Di «Pausa el micrófono» para detenerlo.</p>
       <p id="active"></p>
       <p id="revision" hidden></p>
-      <ul id="details"></ul>
+      <details id="change-log">
+        <summary>Ver cambios y resultados</summary>
+        <ul id="details"></ul>
+      </details>
     </footer>
   </div>
 </body>

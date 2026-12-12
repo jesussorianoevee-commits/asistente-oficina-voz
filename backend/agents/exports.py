@@ -17,6 +17,8 @@ from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 
+from .word import save_word_copy
+
 
 XML_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
@@ -42,7 +44,10 @@ def _add_charts(book, charts, workbook):
             chart.dataLabels.showVal = chart.dataLabels.showSerName = chart.dataLabels.showLegendKey = False
         else:
             chart.legend = None if c2 - c1 == 1 else chart.legend  # una sola serie: la leyenda sobra
-            chart.y_axis.scaling.min = 0  # sin esto 210 contra 190 se ve como 10 a 1
+            if not any(type(values.get(f"{get_column_letter(c)}{r}")) in (int, float)
+                       and values[f"{get_column_letter(c)}{r}"] < 0
+                       for c in range(c1 + 1, c2 + 1) for r in range(first, r2+1)):
+                chart.y_axis.scaling.min = 0
         chart.width, chart.height = 16, 9
         sheet.add_chart(chart, spec["anchor"])
 
@@ -257,11 +262,13 @@ def _save_word(workbook, revision, output, summary_sheet, charts=()):
     report.save(output)
 
 
-def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=(), formats=()):
+def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=(), formats=(), word_source=None):
     """Serialize calculated values, with optional trusted Excel formulas and charts."""
     output = BytesIO()
     if format == "xlsx":
         _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts, formats)
+    elif format == "docx" and word_source:
+        save_word_copy(word_source, workbook, revision, output)
     elif format == "docx":
         _save_word(workbook, revision, output, summary_sheet, charts)
     else:

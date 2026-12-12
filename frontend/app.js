@@ -1,3 +1,6 @@
+import { plainText, reader } from "./lectura.js";
+import { filePicker } from "./archivos.js";
+
 const byId = (id) => document.getElementById(id);
 const sessionForm = byId("session");
 const commandForm = byId("command");
@@ -22,12 +25,16 @@ let book;
 let shownSheet;
 let changed = new Set();
 let autoMic = false;
+let selecting = false, clarifying = false, dictatingAfterMove = false, autoDownload;
+let tableParts = null;
+const styleCache = new Map();
 
 const columnName = (n) => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : "") +
   String.fromCharCode(65 + ((n - 1) % 26));
 const columnNumber = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 
 function sheetStyles(name) {
+  if (styleCache.has(name)) return styleCache.get(name);
   const styles = {};
   for (const { sheet, range, format } of book.formats || []) {
     if (sheet !== name) continue;
@@ -39,6 +46,7 @@ function sheetStyles(name) {
       }
     }
   }
+  styleCache.set(name, styles);
   return styles;
 }
 
@@ -52,13 +60,16 @@ function drawBook() {
     tab.type = "button";
     tab.textContent = name;
     tab.setAttribute("aria-pressed", String(name === shownSheet));
-    tab.addEventListener("click", () => { shownSheet = name; drawBook(); });
+    tab.addEventListener("click", () => { reading.reset(); shownSheet = name; drawBook(); });
     return tab;
   }));
   const cells = book.sheets[shownSheet] || {};
   const formulas = book.formulas[shownSheet] || {};
   const styles = sheetStyles(shownSheet);
-  let cols = 4, rows = 5;
+  const paragraph = book.kind === "word" && shownSheet === "Documento";
+  byId("grid").classList.toggle("paragraphs", paragraph);
+  byId("grid").setAttribute("aria-label", paragraph ? "Párrafos del documento" : shownSheet);
+  let cols = paragraph ? 1 : 4, rows = paragraph ? 1 : 5;
   for (const ref of [...Object.keys(cells), book.active.sheet === shownSheet ? book.active.cell : "A1"]) {
     const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(ref);
     cols = Math.max(cols, columnNumber(letters));
@@ -69,14 +80,16 @@ function drawBook() {
   for (let c = 1; c <= cols; c++) {
     const th = document.createElement("th");
     th.scope = "col";
-    th.textContent = columnName(c);
+    th.textContent = paragraph ? "Texto del párrafo" : columnName(c);
     head.append(th);
   }
   const body = [head];
+  const totals = new Set(Object.entries(cells).filter(([, value]) => /^total/i.test(String(value).trim()))
+    .map(([ref]) => Number(ref.replace(/^[A-Z]+/, ""))));
   for (let r = 1; r <= rows; r++) {
     const tr = document.createElement("tr");
     // Igual que en el Excel exportado: solo la fila de totales va en negritas.
-    const totalRow = r > 1 && Object.entries(cells).some(([ref, v]) => ref.replace(/^[A-Z]+/, "") == r && /^total/i.test(String(v).trim()));
+    const totalRow = r > 1 && totals.has(r);
     const th = document.createElement("th");
     th.scope = "row";
     th.textContent = r;
@@ -84,6 +97,7 @@ function drawBook() {
     for (let c = 1; c <= cols; c++) {
       const ref = columnName(c) + r;
       const td = document.createElement("td");
+      td.dataset.ref = ref;
       const value = cells[ref];
       td.textContent = showValue(value, styles[ref]?.number);
       if (typeof value === "number") td.className = "num";
@@ -97,65 +111,114 @@ function drawBook() {
   }
   byId("grid").replaceChildren(...body);
   byId("charts").replaceChildren(...(book.charts || []).filter((c) => c.sheet === shownSheet)
-    .map((spec) => drawChart(spec, cells)));
+    .map(drawChart));
 }
 
 const CHART_NAMES = { bar: "de barras", line: "de líneas", pie: "circular" };
 const COLORS = ["#145044", "#c2611a", "#4a78b5", "#8a5a9e", "#b0912a"];
 
-function drawChart(spec, cells) {
-  // Vista previa sencilla en SVG; el archivo de Excel lleva la gráfica real de openpyxl.
-  const [start, end] = spec.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
+function chartData(spec) {
+  const cells = book.sheets[spec.sheet];
+  const [start, end] = spec.data.split(":").map(ref => /^([A-Z]+)(\d+)$/.exec(ref));
   const cols = [], rows = [];
   for (let c = columnNumber(start[1]); c <= columnNumber(end[1]); c++) cols.push(columnName(c));
   for (let r = Number(start[2]); r <= Number(end[2]); r++) rows.push(r);
-  // Sin renglón de encabezados (el primero ya trae números): todos los renglones son datos.
-  const header = !cols.slice(1).some((c) => typeof cells[c + rows[0]] === "number");
+  const header = !cols.slice(1).some(c => typeof cells[c + rows[0]] === "number");
   const dataRows = header ? rows.slice(1) : rows;
-  const labels = dataRows.map((r) => String(cells[cols[0] + r] ?? ""));
-  const series = cols.slice(1).map((c) => ({
+  const labels = dataRows.map(r => String(cells[cols[0] + r] ?? `Fila ${r}`));
+  const series = cols.slice(1).map(c => ({
     name: header ? String(cells[c + rows[0]] ?? c) : c,
-    values: dataRows.map((r) => (typeof cells[c + r] === "number" ? cells[c + r] : 0)),
+    refs: dataRows.map(r => c + r),
+    values: dataRows.map(r => typeof cells[c + r] === "number" ? cells[c + r] : null),
   }));
-  const W = 420, H = 220, pad = 30, ns = "http://www.w3.org/2000/svg";
+  return { labels, series };
+}
+
+function drawChart(spec) {
+  const { labels, series } = chartData(spec);
+  const W = 480, H = 252, pad = 56;
+  const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`);
-  const el = (tag, attrs, text) => {
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("aria-hidden", "true");
+  function el(tag, attrs, text, title) {
     const node = document.createElementNS(ns, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     if (text !== undefined) node.textContent = text;
+    if (title) {
+      const tip = document.createElementNS(ns, "title");
+      tip.textContent = title;
+      node.append(tip);
+    }
     svg.append(node);
-  };
-  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  }
+  const figure = document.createElement("figure");
+  const caption = document.createElement("figcaption");
+  caption.textContent = spec.title || `Gráfica ${CHART_NAMES[spec.type]}`;
+  const legend = document.createElement("ul");
+  figure.append(caption, svg, legend);
+  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}. ${caption.textContent}`);
+  function key(text, i) {
+    const li = document.createElement("li");
+    li.style.setProperty("--series", COLORS[i % COLORS.length]);
+    li.textContent = text;
+    legend.append(li);
+  }
   if (spec.type === "pie") {
-    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    const total = series[0].values.reduce((a, b) => a + Math.max(0, b), 0);
     let angle = -Math.PI / 2;
+    const x = W / 2, y = H / 2, r = 113;
     series[0].values.forEach((v, i) => {
-      const next = angle + (Math.max(0, v) / total) * 2 * Math.PI;
-      const p = (a) => `${W / 2 + 90 * Math.cos(a)} ${H / 2 + 90 * Math.sin(a)}`;
-      el("path", { d: `M${W / 2} ${H / 2} L${p(angle)} A90 90 0 ${next - angle > Math.PI ? 1 : 0} 1 ${p(next)} Z`, fill: COLORS[i % COLORS.length] });
-      el("text", { x: W - 10, y: 20 + i * 18, "text-anchor": "end", fill: COLORS[i % COLORS.length] }, `${labels[i]}: ${v}`);
+      const fraction = total ? Math.max(0, v) / total : 0;
+      const next = angle + fraction * 2 * Math.PI;
+      const point = a => `${x + r * Math.cos(a)} ${y + r * Math.sin(a)}`;
+      const label = `${labels[i]} · ${showValue(v)} (${NUMBER.format(100*fraction)} %)`;
+      const fill = COLORS[i % COLORS.length];
+      if (fraction === 1) el("circle", { cx: x, cy: y, r, fill }, undefined, label);
+      else if (fraction) el("path", { d: `M${x} ${y} L${point(angle)} A${r} ${r} 0 ${fraction > .5 ? 1 : 0} 1 ${point(next)} Z`, fill, stroke: "#fff" }, undefined, label);
+      key(label, i);
       angle = next;
     });
   } else {
-    const step = (W - 2 * pad) / Math.max(1, labels.length);
-    const y = (v) => H - pad - (v / max) * (H - 2 * pad);
-    el("line", { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: "#60796d" });
+    const values = series.flatMap(s => s.values).filter(v => v !== null);
+    const min = Math.min(0, ...values), max = Math.max(0, ...values) || (min === 0 ? 1 : 0);
+    const step = (W - pad - 12) / Math.max(1, labels.length);
+    const y = v => H - 38 - (v - min) / (max - min) * (H - 64);
+    const x = i => pad + (i + .5) * step;
+    const compact = new Intl.NumberFormat("es-MX", {notation:"compact", maximumFractionDigits:1});
+    for (let n = 0; n <= 4; n++) {
+      const v = min + (max-min) * n / 4;
+      el("line", { x1:pad, x2:W-8, y1:y(v), y2:y(v), stroke:"#d9e5e0" });
+      el("text", { x:pad-7, y:y(v)+4, "text-anchor":"end" }, compact.format(v));
+    }
+    el("line", { x1:pad, x2:W-8, y1:y(0), y2:y(0), stroke:"#61796d" });
     series.forEach((s, k) => {
-      if (spec.type === "bar") {
-        const w = (step * 0.7) / series.length;
-        s.values.forEach((v, i) => el("rect", { x: pad + i * step + step * 0.15 + k * w, y: y(v), width: w, height: H - pad - y(v), fill: COLORS[k % COLORS.length] }));
-      } else {
-        el("polyline", { points: s.values.map((v, i) => `${pad + i * step + step / 2},${y(v)}`).join(" "), fill: "none", stroke: COLORS[k % COLORS.length], "stroke-width": 3 });
-      }
+      const color = COLORS[k % COLORS.length];
+      key(s.name, k);
+      const w = .72 * step / series.length;
+      s.values.forEach((v, i) => {
+        if (v === null) return;
+        const title = `${labels[i]}, ${s.name}, ${showValue(v)}`;
+        const cx = x(i) + (spec.type === "bar" ? (k - (series.length-1)/2)*w : 0);
+        if (spec.type === "bar") {
+          el("rect", { x:cx-w*.46, y:Math.min(y(v),y(0)), width:w*.92, height:Math.abs(y(0)-y(v)), rx:2, fill:color }, undefined, title);
+        } else {
+          if (i > 0 && s.values[i-1] !== null) el("line", { x1:x(i-1), y1:y(s.values[i-1]), x2:cx, y2:y(v), stroke:color, "stroke-width":3 });
+          el("circle", { cx, cy:y(v), r:4, fill:color }, undefined, title);
+        }
+        if (series.length === 1 && step > 58) el("text", { x:cx, y:y(v)+(v<0?16:-9), "text-anchor":"middle" }, compact.format(v));
+      });
     });
-    labels.forEach((label, i) => el("text", { x: pad + i * step + step / 2, y: H - pad + 16, "text-anchor": "middle" }, label));
+    labels.forEach((label, i) => {
+      if (i % Math.ceil(labels.length/6) === 0) el("text", { x:x(i), y:H-5, "text-anchor":"middle" },
+        label.length > 9 ? label.slice(0,8)+"…" : label, label);
+    });
   }
-  el("text", { x: W / 2, y: H + 22, "text-anchor": "middle", "font-weight": 650 },
-    spec.title || `Gráfica ${CHART_NAMES[spec.type]}`);
-  const figure = document.createElement("figure");
-  figure.setAttribute("aria-label", `Gráfica ${CHART_NAMES[spec.type]} de ${spec.data}, en ${spec.anchor}`);
-  figure.append(svg);
+  const read = document.createElement("button");
+  read.type = "button";
+  read.textContent = "Escuchar gráfica";
+  read.addEventListener("click", () => announce(chartSpeech(spec)));
+  caption.append(read);
   return figure;
 }
 
@@ -173,29 +236,43 @@ async function refreshBook(changes = []) {
     const reply = await fetch("/api/workbook", { credentials: "same-origin" });
     if (!reply.ok) return;
     book = await reply.json();
+    styleCache.clear();
     // Tras subir o abrir un archivo la revisión cambia fuera de /api/commands: sin esto el siguiente comando da conflicto.
     if (session && Number.isSafeInteger(book.revision)) {
       session.revision = book.revision;
       showRevision();
     }
-    changed = new Set(changes.map(({ sheet, cell }) => `${sheet}!${cell}`));
+    // Una tabla nueva se distingue por sus encabezados. Resaltar todo oculta el foco.
+    const highlight = changes.length > 4 && changes.some(c => c.cell === "A1" && c.before == null)
+      ? [] : changes;
+    changed = new Set(highlight.map(({ sheet, cell }) => `${sheet}!${cell}`));
     // Muestra la hoja donde pasó algo: primero un cambio fuera del resumen, si no la celda activa.
     const focus = changes.find(({ sheet }) => sheet !== "Resumen") || changes[0] || book.active;
     if (focus?.sheet in book.sheets) shownSheet = focus.sheet;
     if (!(shownSheet in book.sheets)) shownSheet = Object.keys(book.sheets)[0];
     drawBook();
+    return true;
   } catch {
-    // La vista es solo apoyo visual; la voz ya dio el resultado.
+    return false;
   }
 }
 
 function updateControls() {
   byId("controls").disabled = !session;
-  uploadButton.disabled = !session || busy;
+  const blocked = busy || Boolean(pending) || picker.confirming();
+  const capturing = tableParts !== null;
+  uploadButton.disabled = byId("folder-button").disabled = !session || busy || Boolean(pending) || capturing;
+  byId("dictate-table").disabled = blocked || book?.kind === "word" || byId("mode").value === "dictation";
+  byId("dictate-table").setAttribute("aria-pressed", String(capturing));
+  byId("create-chart").disabled = blocked || capturing || book?.kind === "word" || byId("mode").value === "dictation";
+  byId("table-capture").hidden = !capturing;
+  byId("table-preview").textContent = tableParts?.join(" ") || "Di los encabezados y las filas. Termina con «fin de tabla».";
+  byId("change-mode").disabled = busy;
+  byId("confirm-file").hidden = byId("cancel-file").hidden = !picker.confirming();
   byId("send").disabled = busy || Boolean(pending);
-  byId("mode").disabled = busy;
+  byId("mode").disabled = busy || picker.confirming() || capturing;
   retry.hidden = !pending || busy;
-  for (const control of sessionForm.elements) control.disabled = busy;
+  for (const control of sessionForm.elements) control.disabled = busy || capturing;
   microphone.setAttribute("aria-pressed", String(handsFree));
 }
 
@@ -206,13 +283,15 @@ function showRevision() {
 }
 
 function listen() {
-  if (!recognition || !handsFree || listening || speaking || busy || pending) return;
+  if (!recognition || !handsFree || listening || speaking || busy || pending || selecting) return;
   try {
     voiceDetected = false;
     recognition.start();
     listening = true;
   } catch {
-    stopVoice("El micrófono no se pudo iniciar. Puedes escribir tu solicitud.");
+    const message = "No se pudo iniciar el micrófono. Pulsa Alt y M para reintentar o escribe tu solicitud.";
+    stopVoice(message);
+    announce(message);
   }
 }
 
@@ -256,27 +335,69 @@ const MIC_BLOCKED = isAndroid
   : "El micrófono está bloqueado. Haz clic en el candado junto a la dirección, Micrófono, Permitir, y recarga. " +
     "En Windows revisa también Configuración, Privacidad y seguridad, Micrófono, y deja activado el acceso para el navegador.";
 
+
 let lastMessage = "";
 let rate = 1;
-function announce(message) {
+let speechId = 0, speechTimer, silentTurns = 0;
+function silence() {
+  speechId++;
+  clearTimeout(speechTimer);
+  speaking = false;
+  synthesis?.cancel();
+}
+function announce(message, continuous = false) {
+  silence();
+  updateControls();
+  if (picker.confirming()) byId("confirm-file").focus();
   if (message) lastMessage = message;
-  byId("status").textContent = message;
+  const status = byId(welcomeOpen ? "welcome-status" : "status");
+  status.textContent = welcomeOpen && message === WELCOME ? "" : message;
+  status.scrollTop = 0;
   if (!synthesis || !byId("narration").checked || !message) {
     listen();
     return;
   }
   speaking = true;
   if (listening) recognition.abort();
-  const utterance = new SpeechSynthesisUtterance(message);
-  utterance.lang = "es-MX";
-  const voice = spanishVoice();
-  if (voice) utterance.voice = voice;
-  utterance.rate = rate;
-  utterance.onend = utterance.onerror = () => {
-    speaking = false;
-    listen();
-  };
-  synthesis.speak(utterance);
+  const id = speechId;
+  const parts = message.match(/[\s\S]{1,155}(?:\s|$)|[\s\S]{1,155}/g);
+  function speakPart(i) {
+    if (id !== speechId) return;
+    if (i === parts.length) {
+      speaking = false;
+      if (continuous) {
+        const next = reading.next();
+        if (next) return announce(next, true);
+      }
+      listen();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(parts[i]);
+    utterance.lang = "es-MX";
+    const voice = spanishVoice();
+    if (voice) utterance.voice = voice;
+    utterance.rate = rate;
+    utterance.onend = () => {
+      if (id !== speechId) return;
+      clearTimeout(speechTimer);
+      speakPart(i + 1);
+    };
+    utterance.onerror = () => {
+      if (id !== speechId) return;
+      silence();
+      byId(welcomeOpen ? "welcome-status" : "voice-status").textContent =
+        "Se interrumpió la lectura. Pulsa Repetir o usa tu lector de pantalla.";
+      listen();
+    };
+    speechTimer = setTimeout(utterance.onerror, 12000 + parts[i].length * 170 / rate);
+    synthesis.speak(utterance);
+  }
+  speakPart(0);
+}
+
+function interrupt() {
+  silence();
+  listen();
 }
 
 function addArtifact(artifact) {
@@ -315,7 +436,7 @@ function showResult(response) {
     return item;
   }));
   artifacts.forEach(addArtifact);
-  void refreshBook(changes);
+  clarifying = status === "needs_clarification";
   const message = status === "needs_clarification" ? question :
     status === "error" ? (speech || error?.message) : speech;
   const fallback = rows.join(". ") || "Solicitud procesada.";
@@ -346,8 +467,36 @@ async function send() {
         ![result.changes, result.results, result.artifacts].every(Array.isArray)) {
       throw new Error("Respuesta fuera del contrato");
     }
+    const dictated = pending.mode === "dictation";
     message = showResult(result);
     pending = null;
+    if (dictated) byId("mode").value = "command";
+    if (result.status === "ok" || result.error?.code === "REVISION_CONFLICT") {
+      reading.reset();
+      if (!await refreshBook(result.changes)) {
+        book = null;
+        drawBook();
+        message += " Di «actualizar» antes de leer el archivo.";
+      }
+    }
+    if (autoDownload && result.status === "ok") {
+      const item = result.artifacts.find(a => a.format === autoDownload);
+      if (item && files.has(item.file_id)) message = downloadFile(files.get(item.file_id));
+    }
+    autoDownload = null;
+    if (dictatingAfterMove && result.status === "ok" && book) {
+      byId("mode").value = "dictation";
+      message += " Dicta el texto. Volveré al modo de comandos al terminar.";
+    }
+    dictatingAfterMove = false;
+    if (dictated) message += " Volviste al modo de comandos.";
+    if (result.status === "ok" && result.changes.some(c => c.chart) && !message.includes("Deshice")) {
+      message += " Di «lee la gráfica» para escuchar los valores.";
+    }
+    if (clarifying && !message.includes("cancelar")) message += " También puedes decir «cancelar».";
+    else if (result.changes.length && accountMode === "visual" && !message.includes("Deshice")) {
+      message += " Para revertirlo di «deshacer».";
+    }
     transcript.value = "";
   } catch {
     message = "No pude confirmar el resultado. Usa Reintentar solicitud para consultar la misma petición.";
@@ -359,13 +508,6 @@ async function send() {
 }
 
 // Lectura por voz para quien no ve la pantalla: se resuelve aquí, al instante y sin gastar el modelo.
-const WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
-  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20 };
-const HELP = "Puedes pedir trabajos como «Haz una tabla de ventas con Vendedor y Monto», «Suma la columna B» o «Exporta a Excel». " +
-  "Para escuchar el libro di: «Dónde estoy», «Qué hojas hay», «Léeme la celda B3», «Léeme la fila 2», «Léeme la columna C», " +
-  "«Léeme la tabla» o «Léeme la gráfica». También «Repite», «Más lento», «Más rápido», «Cambia la voz» y «Pausa el micrófono». " +
-  "Para trabajar sobre un Excel que ya tienes di «Sube un archivo».";
-
 function spoken(sheet, ref) {
   const value = book.sheets[sheet]?.[ref];
   if (value === undefined || value === null || value === "") return "vacía";
@@ -385,210 +527,234 @@ function extent(sheet) {
   return { cols, rows };
 }
 
-function readRow(sheet, r) {
-  const { cols } = extent(sheet);
+function readRow(sheet, r, cols) {
   const cells = book.sheets[sheet] || {};
   const parts = [];
   for (let c = 1; c <= cols; c++) {
     const ref = columnName(c) + r;
     if (cells[ref] === undefined || cells[ref] === null || cells[ref] === "") continue;
     // En un Word subido cada fila es un párrafo: la fila 1 no es título.
-    const title = r > 1 && sheet !== "Documento" ? cells[columnName(c) + 1] : undefined;
+    const title = r > 1 && !(book.kind === "word" && sheet === "Documento") ? cells[columnName(c) + 1] : undefined;
     parts.push(title !== undefined && typeof title === "string" ? `${title}: ${spoken(sheet, ref)}` : spoken(sheet, ref));
   }
-  return parts.length ? `Fila ${r}: ${parts.join(", ").replace(/[.]$/, "")}.` : `La fila ${r} está vacía.`;
+  return parts.length ? parts.join(", ") + "." : "Vacía.";
 }
 
-function readAloud(text) {
-  const plain = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
-    .replace(/\s+/g, " ").trim();
-  const number = (word) => (/^\d+$/.test(word) ? Number(word) : WORDS[word]);
-  if (/^(repite|repitelo|repitemelo|otra vez|que dijiste)$/.test(plain)) return lastMessage || "Todavía no he dicho nada.";
-  if (/^(ayuda|que puedo decir|que puedo hacer)$/.test(plain)) return HELP;
+function help() {
+  const edit = book?.kind === "word"
+    ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
+    : "Di «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
+  return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
+    " Para localizar texto di «busca» y una palabra. Di «lee todo de corrido», «sigue», «repite», «dónde estoy», «deshacer» o «descarga una copia». Escape interrumpe la lectura.";
+}
+
+function readAloud(plain) {
+  if (/^(repite|repitelo|repitemelo|otra vez|que dijiste)$/.test(plain)) return lastMessage || help();
+  if (/^(ayuda|que puedo decir|que puedo hacer|indicaciones|comandos)$/.test(plain)) return help();
   if (/^(cambia|cambiar|otra) (la )?voz$|^cambia de voz$/.test(plain)) return nextVoice();
   if (/^(mas lento|habla mas lento)$/.test(plain)) { rate = Math.max(0.6, rate - 0.2); return "Hablo más lento."; }
   if (/^(mas rapido|habla mas rapido)$/.test(plain)) { rate = Math.min(1.8, rate + 0.2); return "Hablo más rápido."; }
-  if (!/^(donde estoy|que hojas hay|cuantas hojas hay|lee|leeme|leme|dime|que hay)\b/.test(plain)) return null;
-  if (!book) return "Primero inicia una sesión.";
-  // "... de la hoja Resumen" / "... en Resumen": si no, la hoja que se está mostrando.
-  const names = Object.keys(book.sheets);
-  const flat = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\s]/g, "");
-  const sheet = names.find((name) => flat(plain).includes(flat(name))) || shownSheet || book.active.sheet;
-  if (/^(que hojas hay|cuantas hojas hay)$/.test(plain)) {
-    return `El libro tiene ${names.length} ${names.length === 1 ? "hoja" : "hojas"}: ${names.join(", ")}.`;
-  }
-  if (plain === "donde estoy") {
-    const { sheet: at, cell } = book.active;
-    return `Estás en la hoja ${at}, celda ${cell}, que tiene ${spoken(at, cell)}.`;
-  }
-  let match = /\bcelda ([a-z]{1,2}) ?(\d+|[a-z]+)\b/.exec(plain);
-  if (match && number(match[2])) {
-    const ref = match[1].toUpperCase() + number(match[2]);
-    const formula = book.formulas[sheet]?.[ref];
-    return `${sheet}, ${ref}: ${spoken(sheet, ref)}.` + (formula ? ` Es la fórmula ${formula}.` : "");
-  }
-  match = /\b(fila|renglon) (\d+|[a-z]+)\b/.exec(plain);
-  if (match && number(match[2])) return readRow(sheet, number(match[2]));
-  match = /\bcolumna (?:de |del )?(?:la |el |los |las )?(.+)$/.exec(plain);
-  if (match) {
-    // Por título ("columna de ventas") o por letra ("columna C").
-    const { cols } = extent(sheet);
-    let letters = null;
-    for (let c = 1; c <= cols && !letters; c++) {
-      const title = book.sheets[sheet]?.[columnName(c) + 1];
-      if (typeof title === "string" && flat(match[1]).startsWith(flat(title))) letters = columnName(c);
-    }
-    letters ||= /^([a-z]{1,2})\b/.test(match[1]) ? /^([a-z]{1,2})\b/.exec(match[1])[1].toUpperCase() : null;
-    if (!letters) return null;
-    const { rows } = extent(sheet);
-    const values = [];
-    for (let r = 1; r <= rows; r++) {
-      const v = book.sheets[sheet]?.[letters + r];
-      if (v !== undefined && v !== null && v !== "") values.push(spoken(sheet, letters + r));
-    }
-    return values.length ? `Columna ${letters} de ${sheet}: ${values.join(", ")}.` : `La columna ${letters} está vacía.`;
-  }
-  if (/\b(grafica|graficas)\b/.test(plain)) {
-    const charts = book.charts.filter((chart) => chart.sheet === sheet);
-    if (!charts.length) return `La hoja ${sheet} no tiene gráficas.`;
-    return charts.map((chart) => {
-      const [start, end] = chart.data.split(":").map((ref) => /^([A-Z]+)(\d+)$/.exec(ref));
-      const parts = [];
-      for (let r = Number(start[2]); r <= Number(end[2]); r++) {
-        const label = book.sheets[sheet]?.[start[1] + r];
-        const value = book.sheets[sheet]?.[end[1] + r];
-        if (typeof value === "number") parts.push(`${label ?? `fila ${r}`}: ${spoken(sheet, end[1] + r)}`);
-      }
-      return `Gráfica ${CHART_NAMES[chart.type]}${chart.title ? `, ${chart.title}` : ""}. ${parts.join(", ")}.`;
-    }).join(" ");
-  }
-  if (/^(lee|leeme|leme)\b/.test(plain) && /\b(tabla|hoja|todo)\b/.test(plain)) {
-    const { rows } = extent(sheet);
-    if (!rows) return `La hoja ${sheet} está vacía.`;
-    const limit = Math.min(rows, 15);
-    const lines = [];
-    for (let r = 1; r <= limit; r++) lines.push(readRow(sheet, r));
-    return `Hoja ${sheet}, ${rows} ${rows === 1 ? "fila" : "filas"}. ` + lines.join(" ") +
-      (rows > limit ? ` Hay ${rows - limit} filas más; pide una fila para escucharla.` : "");
-  }
-  return null;
+  return reading.read(plain, book, shownSheet);
 }
 
-// Distancia de edición entre dos palabras, para aceptar lo que el
-// reconocimiento de voz oye mal (p. ej. "archibo" por "archivo").
-function distancia(a, b) {
-  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0];
-    prev[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j];
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
-      diag = tmp;
-    }
+function chartSpeech(chart) {
+  const { labels, series } = chartData(chart);
+  const parts = [`Gráfica ${CHART_NAMES[chart.type]}${chart.title ? ", " + chart.title : ""}.`];
+  for (const s of series) {
+    const values = s.values.filter(v => v !== null);
+    if (!values.length) continue;
+    const high = s.values.indexOf(Math.max(...values)), low = s.values.indexOf(Math.min(...values));
+    const say = i => `${labels[i]}, ${spoken(chart.sheet, s.refs[i])}`;
+    const range = high === low ? "Todos los valores son iguales." :
+      `Máximo en ${say(high)}. Mínimo en ${say(low)}.`;
+    parts.push(`${s.name}. ${range}`);
+    parts.push(labels.map((label, i) => say(i)).join(". ") + ".");
   }
-  return prev[b.length];
+  return parts.join(" ");
 }
 
-function submit(value) {
-  if (!session || busy || pending || !value.trim()) return;
+function readChart(sheet) {
+  const charts = book.charts.filter(chart => chart.sheet === sheet);
+  if (!charts.length) return `La hoja ${sheet} no tiene gráficas. Di «grafica esta tabla».`;
+  return charts.map(chartSpeech).join(" ");
+}
+
+const reading = reader({
+  extent, row: readRow, spoken, columnName, chart: readChart,
+  selectSheet(name, target) {
+    if (shownSheet !== name) { shownSheet = name; drawBook(); }
+    byId("grid").querySelector(".reading")?.classList.remove("reading");
+    const cell = byId("grid").querySelector('[data-ref="' + target.cell + '"]');
+    if (cell) {
+      (target.row ? cell.parentElement : cell).classList.add("reading");
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  },
+});
+const picker = filePicker({
+  input: fileInput, upload: uploadButton, folder: byId("folder-button"), announce,
+  ready: () => Boolean(session && !busy && !pending),
+  pause() {
+    selecting = true;
+    byId("mode").value = "command";
+    silence();
+    if (listening) recognition.abort();
+  },
+  resume() { selecting = false; },
+  open: openFile, saved: myFiles,
+});
+
+function address({sheet, cell}) {
+  if (book.kind === "word") return sheet === "Documento" ? `el párrafo ${cell.slice(1)}` : `${cell} de la ${sheet}`;
+  return `${cell} de la hoja ${sheet}`;
+}
+
+// A diferencia del dictado literal, una tabla se mantiene en la pestaña hasta «fin de tabla».
+function captureTable(value, plain) {
+  if (tableParts === null) {
+    if (!/^(?:modo tabla|(?:inicia |empezar )?(?:dictar|dicta|dictado de) (?:una )?tabla)$/.test(plain)) return false;
+    if (book?.kind === "word") {
+      announce("Para crear una tabla de Excel abre una hoja en blanco.");
+      return true;
+    }
+    tableParts = [];
+    announce("Di las columnas y las filas. Por ejemplo, producto y precio, fila pan diez, fila leche veinte. Puedes hacer pausas. Al terminar di «fin de tabla» o «cancelar».");
+    return true;
+  }
+  if (/^(?:cancela|cancelar)(?: tabla| el dictado)?$/.test(plain)) {
+    tableParts = null;
+    announce("Dictado cancelado. No cambié la hoja.");
+    return true;
+  }
+  if (/^(?:deshacer|borra la ultima frase|quita lo ultimo)$/.test(plain)) {
+    const last = tableParts.pop();
+    announce(last ? "Quité la frase " + last : "Todavía no hay datos.");
+    return true;
+  }
+  if (/^(?:repite|lee lo dictado)$/.test(plain)) {
+    announce(tableParts.join(". ") || "Todavía no hay datos. Empieza con los encabezados.");
+    return true;
+  }
+  const end = /(?:^|\s)(?:fin de (?:la )?tabla|termina(?:r)? (?:la )?tabla|listo)[.!?, ]*$/i.exec(value);
+  const part = value.slice(0, end?.index).trim().replace(/[.!?]+$/, "");
+  const joined = [...tableParts, part].join(" ").trim();
+  if (joined.length > 1980) {
+    announce("Se alcanzó el límite de la orden. Omití la última frase. Di «fin de tabla» o «deshacer».");
+    return true;
+  }
+  if (part) tableParts.push(part);
+  if (end && joined) {
+    tableParts = null;
+    updateControls();
+    submit(/^.*\btabla\b/i.test(joined) ? joined : "Crea una tabla " + joined);
+  } else if (end) {
+    announce("Todavía no hay datos. Di los encabezados y las filas o «cancelar».");
+  } else {
+    updateControls();
+    byId("status").textContent = "Frase recibida. Continúa o di «fin de tabla».";
+    listen();
+  }
+  return true;
+}
+
+function submit(value, voice = false) {
+  if (!session || busy || pending || selecting || !value.trim()) return;
   const mode = byId("mode").value;
-  const reading = mode === "command" ? readAloud(value) : null;
-  if (reading) {
+  if (mode === "command") {
+    const plain = plainText(value).replace(/ por favor$/, "");
     transcript.value = "";
-    announce(reading);
-    return;
-  }
-  // Subir un archivo se resuelve aquí: el diálogo del sistema lo abre el
-  // navegador, sin gastar el modelo. La voz no puede abrir el diálogo por
-  // sí sola (el navegador exige un gesto del usuario), así que se enfoca
-  // el botón y se intenta abrirlo: si el comando vino por teclado se abre
-  // directo; si vino por voz, la persona pulsa Enter en el botón.
-  const plain = value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
-    .replace(/\s+/g, " ").trim();
-  // "Sube un archivo" con errores de voz: el sustantivo se acepta si se
-  // parece a "archivo" o "documento" (p. ej. "archibo", "documeto").
-  const subir = /^(sube|subir|carga|cargar) (?:un |el )?([a-z]+)$/.exec(plain);
-  if (mode === "command" && subir && (distancia(subir[2], "archivo") <= 2 || distancia(subir[2], "documento") <= 2)) {
-    transcript.value = "";
-    uploadButton.focus();
-    fileInput.click();
-    announce("Elige el archivo de Excel o de Word. Si el diálogo no se abrió, pulsa Enter en Subir archivo.");
-    return;
-  }
-  if (mode === "command" && /^(mis archivos|archivos guardados)$/.test(plain)) {
-    transcript.value = "";
-    void myFiles();
-    return;
-  }
-  const opened = mode === "command" && /^abre (?:mi )?archivo (\d+)$/.exec(plain);
-  if (opened) {
-    transcript.value = "";
-    void openMyFile(Number(opened[1]));
-    return;
-  }
-  const download = /^descarga(?:r)? (?:el )?(?:último )?(excel|word)[.!]?$/i.exec(value.trim());
-  if (mode === "command" && download) {
-    const format = download[1].toLowerCase() === "excel" ? "xlsx" : "docx";
-    const latest = [...files.values()].reverse().find((file) => file.format === format);
-    if (latest) latest.link.click();
-    transcript.value = "";
-    announce(latest
-      ? `Descarga solicitada para ${latest.filename}, revisión ${latest.revision}.`
-      : "Primero solicita la exportación del archivo.");
-    return;
+    if (/^(pausa|apaga|deten|desactiva)(?: el)? microfono$/.test(plain)) {
+      stopVoice("Micrófono pausado.");
+      return announce("Micrófono pausado. Pulsa Alt y M para reactivarlo.");
+    }
+    if (!picker.confirming() && captureTable(value, plain)) return;
+    if (book && shownSheet !== book.active.sheet &&
+        /^(?:(?:haz|crea|agrega) (?:una? )?)?(?:grafic[ao]|grafica esta tabla|graficala)(?: de (?:barras|lineas|pastel)| circular)?$/.test(plain)) {
+      value += " de la hoja " + shownSheet;
+    }
+    if (/^(activa|enciende|desactiva|apaga) (?:la )?(?:voz|lectura|guia)$/.test(plain)) {
+      byId("narration").checked = /^(activa|enciende)/.test(plain);
+      return announce(byId("narration").checked ? "Guía activada. Di «ayuda» para oír ejemplos." : "Guía desactivada.");
+    }
+    if (picker.confirming() || !clarifying) {
+      if (picker.handle(plain, voice)) return;
+    }
+    if (plain === "actualizar") {
+      busy = true;
+      updateControls();
+      void refreshBook().then(ok => {
+        busy = false;
+        announce(ok ? "Archivo actualizado. Di «lee el archivo»." : "Revisa la conexión y vuelve a decir «actualizar».");
+      });
+      return;
+    }
+    if (book && /^(?:lee|leeme|leer) (?:todo|el documento|el archivo)(?: de corrido| seguido| sin parar| completo)$/.test(plain)) {
+      const first = readAloud("lee todo");
+      if (!synthesis || !byId("narration").checked) return announce(first);
+      return announce("Pulsa Escape para interrumpir. " + first.replace(" Di «sigue» para continuar.", ""), true);
+    }
+    const response = readAloud(plain);
+    if (response) return announce(response);
+    if (clarifying && /^(?:sube|abre|vincula|descarga|guarda)\b/.test(plain)) {
+      return announce("Tengo una pregunta pendiente. Di «cancelar» antes de cambiar de archivo.");
+    }
+    const target = reading.current()?.target;
+    if (book && shownSheet !== book.active.sheet && !clarifying &&
+        /^(cambia|modifica|actualiza|corrige|edita|pon|escribe|anota|borra|elimina|vacia|limpia)\b/.test(plain) &&
+        !/\b(hoja|tabla|parrafo|aqui|esta celda)\b/.test(plain)) {
+      return announce("Estás leyendo " + shownSheet + ". Para editar aquí, di «ve a " + shownSheet + "» y repite el cambio.");
+    }
+    const relative = /^(?:c[aá]mbia(?:lo|la)|modif[ií]ca(?:lo|la)|corr[ií]ge(?:lo|la)|cambia (?:esta celda|aqu[ií]|el p[aá]rrafo actual)) (?:por|a|con) (.+)$/i.exec(value.trim());
+    const erase = /^(borralo|borrala|borra esta celda|borra el parrafo actual)$/.test(plain);
+    const dictate = /^(?:dictar|dictado|inicia dictado|quiero dictar)$/.test(plain);
+    if ((relative || erase || dictate) && book) {
+      if (target?.row) return announce("Estás leyendo una fila. Indica una celda, por ejemplo «lee be dos».");
+      const at = address(target || book.active);
+      if (dictate) {
+        if (target && (target.sheet !== book.active.sheet || target.cell !== book.active.cell)) {
+          dictatingAfterMove = true;
+          value = "ve a " + at;
+        } else return startDictation();
+      } else value = erase ? `borra ${at}` : `cambia ${at} por ${relative[1]}`;
+    }
+    const download = /^(?:descarga|descargar|guarda|guardar)(?: el| una| mi)?(?: ultimo)?(?: en)?(?: (excel|word|archivo|documento|copia))?$/.exec(plain);
+    if (download) {
+      const fmt = download[1] === "excel" ? "xlsx" : download[1] === "word" ? "docx" : book?.kind === "word" ? "docx" : "xlsx";
+      const latest = [...files.values()].reverse().find(f => f.format === fmt && f.revision === session.revision);
+      if (latest) return announce(downloadFile(latest));
+      autoDownload = fmt;
+      value = "Exporta a " + (fmt === "xlsx" ? "Excel" : "Word");
+    }
   }
   pending = {
-    schema_version: 1,
-    request_id: crypto.randomUUID(),
-    session_id: session.id,
-    expected_revision: session.revision,
-    mode,
-    transcript: value,
+    schema_version: 1, request_id: crypto.randomUUID(), session_id: session.id,
+    expected_revision: session.revision, mode, transcript: value,
   };
   void send();
 }
 
-let myList = [];
-async function myFiles() {
-  let message;
-  try {
-    const reply = await fetch("/api/account/files", { credentials: "same-origin" });
-    myList = reply.ok ? (await reply.json()).files : [];
-    message = myList.length
-      ? `Tienes ${myList.length} ${myList.length === 1 ? "archivo guardado" : "archivos guardados"}: ` +
-        myList.map((f, i) => `${i + 1}, ${f.filename}`).join("; ") + ". Di «abre archivo» y el número."
-      : "Todavía no tienes archivos guardados. Exporta uno y quedará aquí.";
-  } catch {
-    message = "No pude consultar tus archivos.";
-  }
-  announce(message);
+function startDictation() {
+  byId("mode").value = "dictation";
+  announce(`Dicta el texto para ${address(book.active)}. Escribiré literalmente tu siguiente frase y volveré a comandos.`);
 }
 
-async function openMyFile(number) {
-  const file = myList[number - 1];
-  if (!file) {
-    announce("Primero di «mis archivos» y elige un número de la lista.");
-    return;
-  }
-  if (!/\.(xlsx|docx)$/i.test(file.filename)) {
-    announce("Ese archivo no lo puedo abrir aquí. Puedes descargarlo.");
-    return;
-  }
+function downloadFile(file) {
+  file.link.click();
+  return `Descarga solicitada para ${file.filename}, revisión ${file.revision}.`;
+}
+
+async function myFiles(show) {
   busy = true;
   updateControls();
   let message;
   try {
-    const reply = await fetch(`/api/account/files/${file.id}/open`, { method: "POST", credentials: "same-origin" });
-    const body = await reply.json().catch(() => null);
-    if (reply.ok) {
-      message = body.speech;
-      await refreshBook();
-    } else {
-      message = body?.error?.message || "No pude abrir ese archivo.";
-    }
+    const reply = await fetch("/api/account/files", { credentials: "same-origin" });
+    if (!reply.ok) throw new Error();
+    const { files } = await reply.json();
+    message = files.length ? show(files.map(f => ({ id: f.id, name: f.filename })))
+      : "Todavía no tienes archivos guardados. Di «sube archivo» para abrir uno.";
   } catch {
-    message = "No pude abrir ese archivo.";
+    message = "No pude consultar tus archivos. Vuelve a decir «mis archivos».";
   } finally {
     busy = false;
     updateControls();
@@ -596,23 +762,69 @@ async function openMyFile(number) {
   }
 }
 
-sessionForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const demo = event.submitter?.value !== "blank";
-  if (busy) return;
+async function openFile(item) {
   busy = true;
-  if (recognition) stopVoice("Micrófono pausado.");
-  session = null;
-  pending = null;
+  updateControls();
+  byId("status").textContent = `Abriendo ${item.name}.`;
+  let message;
+  try {
+    const options = { method: "POST", credentials: "same-origin" };
+    let path = "/api/upload";
+    if (item.id) path = `/api/account/files/${encodeURIComponent(item.id)}/open`;
+    else {
+      const file = item.getFile ? await item.getFile() : item;
+      if (file.size > 2 * 1024 * 1024) throw new RangeError();
+      options.body = new FormData();
+      options.body.append("file", file);
+    }
+    const reply = await fetch(path, options);
+    const body = await reply.json().catch(() => null);
+    if (!reply.ok || !body) message = body?.error?.message || "No pude abrir ese archivo. Elige un Excel o Word de hasta dos megabytes.";
+    else {
+      resetDocument();
+      session.revision = body.revision;
+      message = body.speech || `Abrí ${item.name}.`;
+      if (!await refreshBook()) message = "Archivo recibido. Di «actualizar» para volver a cargar la lectura.";
+      else if (book.kind === "excel") message += " Di «lee el archivo» o «lee la fila dos».";
+    }
+  } catch (error) {
+    message = error instanceof RangeError ? "El archivo supera los dos megabytes. Elige otro." :
+      "No pude abrirlo. Comprueba el acceso al archivo y la conexión.";
+  } finally {
+    busy = false;
+    updateControls();
+    microphone.focus();
+    announce(message);
+  }
+}
+
+function resetDocument() {
+  tableParts = null;
   files.clear();
+  reading.reset();
+  picker.clear();
+  pending = autoDownload = null;
+  clarifying = dictatingAfterMove = false;
   transcript.value = "";
   byId("mode").value = "command";
   for (const id of ["active", "details", "artifacts"]) byId(id).replaceChildren();
   book = null;
   drawBook();
   showRevision();
+}
+
+sessionForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const demo = event.submitter?.value !== "blank";
+  if (busy) return;
+  busy = true;
+  autoMic ||= handsFree;
+  silence();
+  if (recognition) stopVoice("Micrófono pausado.");
+  session = null;
+  resetDocument();
   updateControls();
-  byId("status").textContent = "Abriendo la sesión con datos de ejemplo.";
+  byId("status").textContent = "Abriendo la sesión.";
   let message;
   try {
     const reply = await fetch("/api/sessions", {
@@ -631,7 +843,11 @@ sessionForm.addEventListener("submit", async (event) => {
     message = demo
       ? `Demo de ventas abierta, con las hojas Ventas y Presupuesto. Revisión ${revision}.`
       : "Hoja en blanco lista. Estás en Hoja1, celda A1. Dicta tu tabla.";
-    void refreshBook();
+    await refreshBook();
+    if (accountMode === "visual") {
+      if (!autoMic && recognition) message += " Pulsa Alt y M para activar el micrófono.";
+      message += " Di «dictar tabla», «sube archivo» o «ayuda». Escape detiene la lectura.";
+    }
   } catch {
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
   } finally {
@@ -650,61 +866,14 @@ commandForm.addEventListener("submit", (event) => {
   event.preventDefault();
   submit(transcript.value);
 });
+transcript.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    submit(transcript.value);
+  }
+});
 retry.addEventListener("click", () => {
   if (pending && !busy) void send();
-});
-
-uploadButton.addEventListener("click", () => {
-  if (!session || busy) return;
-  fileInput.click();
-});
-
-fileInput.addEventListener("change", async () => {
-  const file = fileInput.files?.[0];
-  fileInput.value = "";
-  if (!file) return;
-  if (!session) {
-    announce("Primero inicia una sesión para subir un archivo.");
-    return;
-  }
-  if (!/\.(xlsx|docx)$/i.test(file.name)) {
-    announce("Solo puedo abrir archivos de Excel o de Word, con extensión xlsx o docx.");
-    return;
-  }
-  busy = true;
-  updateControls();
-  byId("status").textContent = `Subiendo ${file.name}.`;
-  let message;
-  try {
-    const form = new FormData();
-    form.append("file", file);
-    const reply = await fetch("/api/upload", {
-      method: "POST",
-      credentials: "same-origin",
-      body: form,
-    });
-    if (reply.status === 404) {
-      message = "La subida todavía no está lista en el servidor.";
-    } else if (!reply.ok) {
-      const error = await reply.json().catch(() => null);
-      message = error?.error?.message || "No se pudo subir el archivo. Inténtalo de nuevo.";
-    } else {
-      const summary = await reply.json();
-      const sheets = Array.isArray(summary.sheets) ? summary.sheets : [];
-      const rows = Number.isSafeInteger(summary.rows) ? summary.rows : null;
-      message = summary.speech || `Subí ${summary.filename || file.name}` +
-        (sheets.length ? `: ${sheets.length} ${sheets.length === 1 ? "hoja" : "hojas"} (${sheets.join(", ")})` : "") +
-        (rows !== null ? `, ${rows} filas` : "") +
-        ". Ya puedes pedir que te lo lea o editarlo por voz.";
-      await refreshBook();
-    }
-  } catch {
-    message = "No se pudo subir el archivo. Inténtalo de nuevo.";
-  } finally {
-    busy = false;
-    updateControls();
-    announce(message);
-  }
 });
 
 if (recognition) {
@@ -713,6 +882,8 @@ if (recognition) {
     byId("voice-status").textContent = "Escuchando.";
   };
   recognition.onresult = (event) => {
+    if (speaking || selecting || !handsFree) return;
+    silentTurns = 0;
     if (welcomeOpen) {
       voiceDetected = true;
       answerWelcome(event.results[event.resultIndex][0].transcript);
@@ -720,14 +891,10 @@ if (recognition) {
     }
     if (!handsFree || busy || pending) return;
     voiceDetected = true;
-    transcript.value = event.results[event.resultIndex][0].transcript;
-    if (byId("mode").value === "command" && /^pausa(?:r)? (?:el )?micrófono[.!]?$/i.test(transcript.value.trim())) {
-      transcript.value = "";
-      stopVoice("Micrófono pausado.");
-      announce("Micrófono pausado.");
-      return;
-    }
-    submit(transcript.value);
+    transcript.value = Array.from(event.results).slice(event.resultIndex)
+      .filter(result => result.isFinal !== false).map(result => result[0].transcript.trim()).join(" ");
+    if (!transcript.value) return;
+    submit(transcript.value, true);
   };
   recognition.onerror = ({ error }) => {
     if (error === "aborted" || error === "no-speech") return;
@@ -736,19 +903,23 @@ if (recognition) {
       announce(MIC_BLOCKED);  // la voz sí funciona aunque el micrófono no
       return;
     }
-    stopVoice(error === "network"
+    const message = error === "network"
       ? "El reconocimiento de voz necesita internet. Revisa la conexión o escribe tu solicitud."
-      : "No se pudo usar el micrófono. Revisa permisos y conexión o escribe tu solicitud.");
+      : "No se pudo usar el micrófono. Revisa permisos y conexión o escribe tu solicitud.";
+    stopVoice(message);
+    announce(message);
   };
   recognition.onend = () => {
     listening = false;
-    if (!handsFree) return;
+    if (!handsFree || selecting) return;
     if (busy || speaking || pending) {
       byId("voice-status").textContent = "Micrófono en pausa mientras se procesa la solicitud.";
-    } else if (!voiceDetected) {
-      stopVoice("No detecté voz. Activa el micrófono para intentarlo de nuevo.");
+    } else if (!voiceDetected && ++silentTurns >= 3) {
+      const message = "No detecté voz. Pausé el micrófono. Pulsa Alt y M para reactivarlo.";
+      stopVoice(message);
+      announce(message);
     } else {
-      listen();
+      setTimeout(listen, 180);
     }
   };
   microphone.addEventListener("click", () => {
@@ -756,6 +927,7 @@ if (recognition) {
       stopVoice("Micrófono pausado.");
       return;
     }
+    silentTurns = 0;
     handsFree = true;
     updateControls();
     listen();
@@ -769,15 +941,14 @@ if (!synthesis) byId("narration").disabled = true;
 
 // --- Cuenta gratuita sin registro y saludo inicial -------------------------
 const welcome = byId("welcome");
-const WELCOME = "Bienvenido a Oficina por voz. Es gratis y no necesitas registrarte. " +
-  "¿Tienes alguna discapacidad visual? Responde sí o no en voz alta, o elige un botón.";
+const WELCOME = byId("welcome-text").textContent;
 let welcomeOpen = false;
 let accountMode = null;
-const plainText = (text) => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[¿?¡!.,]/g, " ")
-  .replace(/\s+/g, " ").trim();
 
 function openWelcome() {
   welcomeOpen = true;
+  byId("app").inert = true;
+  silentTurns = 0;
   welcome.hidden = false;
   byId("welcome-visual").focus();
   handsFree = Boolean(recognition);
@@ -792,7 +963,7 @@ function answerWelcome(text) {
   } else if (/^no\b|solo|comando|^voz/.test(said)) {
     chooseMode("voz");
   } else {
-    announce("No te entendí. Di sí si tienes discapacidad visual, o no si solo quieres usar comandos de voz.");
+    announce("Di «sí» para escuchar la guía o «no» para usar tu propio lector de pantalla.");
   }
 }
 
@@ -800,8 +971,9 @@ async function chooseMode(mode) {
   if (!welcomeOpen) return;
   welcomeOpen = false;
   welcome.hidden = true;
+  byId("app").inert = false;
   if (recognition) stopVoice("Micrófono pausado.");
-  if (synthesis) synthesis.cancel();
+  silence();
   accountMode = mode;
   fetch("/api/account", {
     method: "PUT", credentials: "same-origin",
@@ -811,11 +983,15 @@ async function chooseMode(mode) {
   if (!session) {
     autoMic = true;
     sessionForm.requestSubmit(byId("start-blank"));
+  } else {
+    handsFree = Boolean(recognition);
+    microphone.focus();
+    announce("Modo cambiado. Di «ayuda» para conocer los comandos.");
   }
 }
 
 function applyMode(mode) {
-  // visual: todo se lee en voz alta; voz: la persona ve la pantalla, solo se lee lo que ella pide.
+  // El modo sin narración conserva las regiones de estado para el lector de pantalla.
   byId("narration").checked = mode === "visual" && Boolean(synthesis);
 }
 
@@ -827,7 +1003,7 @@ async function enterAccount() {
     accountMode = mode;
     if (mode) {
       applyMode(mode);
-      byId("status").textContent = "Bienvenido de nuevo. Elige la demo o una hoja en blanco, o di «mis archivos» después de iniciar.";
+      if (!session && !busy) sessionForm.requestSubmit(byId("start-blank"));
     } else {
       openWelcome();
     }
@@ -851,7 +1027,33 @@ void enterAccount();
 
 // Escape calla la lectura en curso (el micrófono vuelve a escuchar).
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && synthesis?.speaking) synthesis.cancel();
+  if (event.key === "Escape") interrupt();
+  if (event.altKey && event.key.toLowerCase() === "m" && recognition && (session || welcomeOpen)) {
+    event.preventDefault();
+    if (welcomeOpen) {
+      handsFree = true;
+      silentTurns = 0;
+      interrupt();
+    } else microphone.click();
+  }
+});
+
+byId("repeat").addEventListener("click", () => announce(lastMessage || help()));
+byId("stop-reading").addEventListener("click", interrupt);
+byId("help").addEventListener("click", () => announce(help()));
+byId("mode").addEventListener("change", updateControls);
+byId("dictate-table").addEventListener("click", () => {
+  if (tableParts === null && recognition) handsFree = true;
+  submit(tableParts === null ? "dictar tabla" : "fin de tabla");
+});
+byId("finish-table").addEventListener("click", () => submit("fin de tabla"));
+byId("cancel-table").addEventListener("click", () => submit("cancelar"));
+byId("create-chart").addEventListener("click", () => submit("Grafica esta tabla"));
+byId("confirm-file").addEventListener("click", () => picker.handle("si", false));
+byId("cancel-file").addEventListener("click", () => picker.handle("cancelar", false));
+byId("narration").addEventListener("change", () => {
+  if (byId("narration").checked) announce("Lectura activada. Di «ayuda».");
+  else interrupt();
 });
 
 // --- App instalable (Windows y Android) --------------------------------------
