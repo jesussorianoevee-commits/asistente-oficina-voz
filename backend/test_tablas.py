@@ -106,3 +106,85 @@ class TablasPorVoz(unittest.TestCase):
         self.say("Grafica la tabla de la hoja Hoja1")
         self.assertEqual(self.book()["charts"][0]["sheet"], "Hoja1")
         self.assertEqual(self.book()["charts"][0]["type"], "line")
+
+    def test_mantenimiento_guiado_y_grafica(self):
+        self.say("Hazme una tabla dinámica de mantenimiento industrial", "needs_clarification")
+        self.say("por equipo", "needs_clarification")
+        self.say("suma el costo con gráfica de barras", "needs_clarification")
+        self.say("fila Bomba coma Preventivo", "needs_clarification")
+        self.assertEqual(self.book()["revision"], 0)
+        self.say("fila Bomba coma Preventivo coma Ana coma dos coma cien "
+                 "fila Bomba coma Correctivo coma Luis coma tres coma doscientos")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B2"], 300)
+        self.say("agrega fila Motor coma Preventivo coma Luis coma cinco coma cincuenta")
+        self.assertEqual(self.book()["charts"][0]["data"], "A1:B3")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 350)
+        self.say("deshacer")
+        self.assertEqual(self.book()["charts"][0]["data"], "A1:B2")
+        self.say("cambia B2 a 1000", "error")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B2"], 300)
+
+    def test_pivotes_nativos_mismo_origen_y_reapertura(self):
+        self.say("Tabla dinámica de contabilidad por cuenta suma debe con datos de ejemplo")
+        self.say("Tabla dinámica por mes promedio del haber")
+        self.say("Tabla dinámica de CRM por etapa cuenta registros con ejemplo")
+        file = self.say("Exporta Excel")["artifacts"][0]
+        data = self.client.get(file["download_url"]).data
+        saved = load_workbook(BytesIO(data))
+        p, q, r = [sheet._pivots[0] for sheet in saved if sheet._pivots]
+        self.assertEqual(p.cacheId, q.cacheId)
+        self.assertNotEqual(p.cacheId, r.cacheId)
+        self.assertEqual(p.cache.cacheSource.worksheetSource.ref, "A1:E5")
+        self.assertEqual(len(p.cache.records.r), 4)
+        self.assertEqual([i.dataFields[0].subtotal for i in (p, q, r)], ["sum", "average", "count"])
+        self.assertEqual(saved["Dinámica 2"]["B4"].value, 187.5)
+        self.say("plantilla de finanzas", "needs_clarification")
+        body = self.client.post("/api/upload", data={"file": (BytesIO(data), "control.xlsx")}).get_json()
+        self.assertIn("vinculadas", body["speech"])
+        self.say("Cambia D2 de la hoja Contabilidad a 400")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 850)
+
+    def test_plantilla_mro_y_cancelar(self):
+        self.say("Tabla dinámica", "needs_clarification")
+        self.say("eme erre o", "needs_clarification")
+        self.say("por almacén", "needs_clarification")
+        self.say("cancelar")
+        self.assertEqual(self.book()["revision"], 0)
+        self.say("Plantilla de MRO", "needs_clarification")
+        self.say("sí")
+        self.assertEqual(len(self.book()["sheets"]["MRO"]), 5)
+        self.say("agrega fila Filtro, Sur, 12, 4, 400")
+        self.say("tabla dinámica por almacén suma existencia")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B2"], 12)
+
+    def test_total_original_no_se_duplica_y_dictado_literal(self):
+        self.say("Tabla de ventas enero 100 febrero 200 con total")
+        self.say("Tabla dinámica por mes suma ventas")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 300)
+        self.say("deshacer")
+        self.say("Tabla dinámica de leads", mode="dictation")
+        self.assertEqual(self.book()["sheets"]["Hoja1"]["A1"], "Tabla dinámica de leads")
+
+    def test_personalizacion_y_correccion(self):
+        self.say("plantilla de proyectos", "needs_clarification")
+        self.say("columnas Planta coma Turno coma Piezas", "needs_clarification")
+        self.say("sí")
+        self.say("Agrega fila Norte, tarde, 3 fila Norte, día, 4 fila Sur, día, 8")
+        self.say("tabla dinámica por planta", "needs_clarification")
+        self.say("promedio de turno", "needs_clarification")
+        self.say("promedio de piezas")
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B2"], 3.5)
+        self.assertEqual(self.book()["sheets"]["Dinámica"]["B4"], 5)
+
+    def test_perfiles_en_blanco_y_con_ejemplos(self):
+        from .agents.plantillas import PROFILES
+        for name, _, titles, rows in PROFILES:
+            with self.subTest(profile=name):
+                self.session = self.client.post("/api/sessions", json={"demo": False}).get_json()["session_id"]
+                self.say("plantilla de " + name, "needs_clarification")
+                self.assertEqual(self.book()["revision"], 0)
+                self.assertIn("ficticios", self.say("ejemplo")["speech"])
+                self.assertEqual(self.book()["sheets"][name]["A1"], titles.split(",")[0])
+                self.say("tabla dinámica por " + titles.split(",")[0] + " cuenta registros")
+                pivot = self.book()["sheets"]["Dinámica"]
+                self.assertEqual(pivot["B" + str(len(pivot)//2)], len(rows))

@@ -18,6 +18,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 
 from .word import save_word_copy
+from .dinamicas import add_native_pivot
 
 
 XML_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -73,7 +74,7 @@ def _apply_formats(book, formats):
                     cell.number_format = NUMBER_FORMATS[entry["format"]]
 
 
-def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=(), formats=()):
+def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=(), formats=(), pivots=()):
     book = Workbook()
     book.remove(book.active)
     book.properties.title = "Ventas frente a presupuesto" if summary_sheet else "Libro por voz"
@@ -127,6 +128,10 @@ def _save_excel(workbook, revision, output, formulas, summary_sheet, charts=(), 
     _add_charts(book, charts, workbook)
     if summary_sheet in book.sheetnames:
         book.active = book[summary_sheet]
+    pivot_caches = {}
+    for number, spec in enumerate(pivots, 1):
+        add_native_pivot(book, spec, number, workbook, pivot_caches)
+        book.active = book[spec.target]
     if not caches:
         book.save(output)
         return
@@ -262,11 +267,11 @@ def _save_word(workbook, revision, output, summary_sheet, charts=()):
     report.save(output)
 
 
-def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=(), formats=(), word_source=None):
+def export_file(format, workbook, revision, *, formulas=None, summary_sheet="Resumen", charts=(), formats=(), word_source=None, pivots=()):
     """Serialize calculated values, with optional trusted Excel formulas and charts."""
     output = BytesIO()
     if format == "xlsx":
-        _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts, formats)
+        _save_excel(workbook, revision, output, formulas or {}, summary_sheet, charts, formats, pivots)
     elif format == "docx" and word_source:
         save_word_copy(word_source, workbook, revision, output)
     elif format == "docx":
