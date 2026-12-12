@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "id": "oficina-por-voz",
+  "name": "Oficina por voz",
+  "version": "1.0.0",
+  "description": "Compara ventas y presupuesto por sucursal, corrige metas y guarda la misma revisión en Excel y Word.",
+  "author": "Equipo Jesús Soriano",
+  "icon": "icon.svg",
+  "category": "productivity",
+  "permissions": [
+    "agent"
+  ],
+  "network": [],
+  "sdk": 8,
+  "contributes": {
+    "panel": {
+      "entry": "index.html",
+      "scope": "workspace",
+      "size": {
+        "width": 540,
+        "height": 530
+      }
+    }
+  },
+  "agent": {
+    "summary": "Informes de ventas y presupuesto por sucursal. Permite reemplazar la tabla, corregir metas y consultar los resultados de la revisión actual.",
+    "actions": [
+      {
+        "name": "preparar_informe",
+        "description": "Reemplaza el informe completo con entre 1 y 50 sucursales diferentes. Ventas y meta son importes con hasta dos decimales.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "filas": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sucursal": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "ventas": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "meta": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  }
+                },
+                "required": [
+                  "sucursal",
+                  "ventas",
+                  "meta"
+                ]
+              }
+            }
+          },
+          "required": [
+            "filas"
+          ]
+        }
+      },
+      {
+        "name": "cambiar_meta",
+        "description": "Corrige el presupuesto de una sucursal existente y recalcula su desviación. La meta admite hasta dos decimales.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "sucursal": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "meta": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000
+            }
+          },
+          "required": [
+            "sucursal",
+            "meta"
+          ]
+        }
+      },
+      {
+        "name": "leer_resumen",
+        "description": "Consulta revisión, origen de ejemplo, ventas, meta y desviación por sucursal.",
+        "kind": "read",
+        "input": {
+          "type": "object"
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "ejemplo": {
+              "type": "boolean"
+            },
+            "filas": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sucursal": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "ventas": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "meta": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "desviacion": {
+                    "type": "number",
+                    "minimum": -1000000000,
+                    "maximum": 1000000000
+                  }
+                },
+                "required": [
+                  "sucursal",
+                  "ventas",
+                  "meta",
+                  "desviacion"
+                ]
+              }
+            }
+          },
+          "required": [
+            "revision",
+            "ejemplo",
+            "filas"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oficina por voz</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="/__deska/sdk.js"></script>
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><img src="icon.svg" alt="" width="34" height="34">
+      <div><h1>Ventas y presupuesto</h1><span id="origen">Abriendo informe…</span></div>
+    </header>
+    <p id="balance"></p>
+    <div class="tabla" tabindex="0" role="region" aria-label="Informe por sucursal">
+      <table>
+        <thead><tr><th scope="col">Sucursal</th><th scope="col">Ventas</th><th scope="col">Meta</th><th scope="col">Diferencia</th></tr></thead>
+        <tbody id="filas"></tbody>
+      </table>
+    </div>
+    <form id="cambiar">
+      <label>Sucursal<select id="sucursal" required></select></label>
+      <label>Nueva meta<input id="meta" type="number" min="0" max="1000000000" step="0.01" required></label>
+      <button id="aplicar" disabled>Actualizar</button>
+    </form>
+    <div class="acciones">
+      <button id="xlsx" disabled>Guardar Excel</button>
+      <button id="docx" disabled>Guardar Word</button>
+      <button id="leer" hidden>Leer informe</button>
+      <button id="deshacer" disabled>Deshacer</button>
+    </div>
+    <p role="status" id="aviso"></p>
+    <details><summary>Cómo usarlo con tu agente</summary>
+      <p>Conecta el panel en Deska. Pide «Cambia la meta de Centro a 110 y lee el resumen» o dicta una tabla completa con sucursal, ventas y meta. La tabla nueva sustituye a la anterior. Puedes deshacer el último cambio.</p>
+    </details>
+  </main>
+</body>
+</html>
