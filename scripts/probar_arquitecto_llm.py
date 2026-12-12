@@ -81,6 +81,16 @@ n = len(calls); c.post("/api/commands", json={"schema_version":1,"request_id":"d
 print("5) undo con otra operacion -> invalido -> reglas")
 try: A._to_contract({"decision":"execute","question":None,"operations":[op("undo"),op("export",format="xlsx")]}, {"Ventas":{}}); assert False
 except ValueError: pass
+# 10. «…y gráfica» sin tipo, datos ni ancla: barras de la tabla recién escrita, a su derecha.
+from backend.agents.arquitecto_llm import _to_contract
+ops, _ = _to_contract({"decision": "execute", "operations": [
+    {"op": "set_cell", "sheet": "Hoja1", "cell": "A1", "value": "Turno"}, {"op": "set_cell", "sheet": "Hoja1", "cell": "B1", "value": "Scrap"},
+    {"op": "set_cell", "sheet": "Hoja1", "cell": "A2", "value": "Turno 1"}, {"op": "set_cell", "sheet": "Hoja1", "cell": "B4", "value": 15},
+    {"op": "add_chart", "sheet": None, "type": None, "data": None, "title": None, "anchor": None}]}, {"Hoja1": {}})
+assert ops[-1]["args"] == {"sheet": "Hoja1", "type": "bar", "data": "A1:B4", "title": None, "anchor": "D2"}, ops[-1]
+from backend.agents.tablas import needs_model
+assert needs_model("Haz una tabla MRO con spec en A1, cantidad en B1") and needs_model("tabla con costo y total, el total es cantidad por costo")
+assert not needs_model("Haz una tabla con producto, cantidad y precio") and not needs_model("Escribe en B2 150")
 print("OK")
 
 print("8) Exportar/deshacer no llaman al modelo")
