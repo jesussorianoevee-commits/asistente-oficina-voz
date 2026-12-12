@@ -39,6 +39,17 @@ button:disabled { opacity: .6; cursor: default; }
   border-bottom: 1px solid #d4d4d4;
 }
 #app-title { font-weight: 700; color: #107c41; white-space: nowrap; }
+#voice-dialog {
+  width: min(29rem, 90vw); padding: 1.4rem; box-sizing: border-box;
+  border: 1px solid #a8c7b8; border-radius: .75rem; color: #173529;
+}
+#voice-dialog::backdrop { background: rgb(8 28 18 / 55%); }
+#voice-dialog h2 { margin: 0; line-height: 1.25; font-size: 1.4rem; }
+#voice-dialog label { display: block; font-weight: 600; margin: .9rem 0 .35rem; }
+#voice-dialog select { width: 100%; min-height: 48px; background: white; color: inherit; padding: .35rem; }
+#voice-dialog div { display: flex; flex-wrap: wrap; gap: .55rem; }
+#voice-save { background: #0b6334; border-color: #0b6334; color: white; }
+#voice-sample { color: #0b6334; border-color: #0b6334; }
 #session { display: flex; gap: .5rem; flex-wrap: wrap; }
 #session button { background: #107c41; border-color: #107c41; color: #fff; }
 #session button + button { background: #fff; border-color: #c8c8c8; color: #1f1f1f; }

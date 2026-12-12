@@ -6,6 +6,10 @@ def _say(value):
 
 def narrate(changes, results, artifacts, notes, active, value=None, edited=False, word=False, formula=False):
     messages = []
+    if any(note.startswith("Generé la tabla ") for note in notes):
+        # El resumen ya identifica las hojas. Evitar una lista de operaciones antes de dar la cifra.
+        notes = [note for note in notes if not note.startswith("Creé la hoja ")]
+        notes.sort(key=lambda note: 2 if note.startswith("Di «") else 1 if note.startswith("Agregué una gráfica") else 0)
     paragraph = word and active["sheet"] == "Documento"
     where = f"Párrafo {active['cell'][1:]}" if paragraph else f"{active['sheet']}, {active['cell']}"
     cells = [change for change in changes if not {"chart", "sheet_change", "format"} & set(change)]

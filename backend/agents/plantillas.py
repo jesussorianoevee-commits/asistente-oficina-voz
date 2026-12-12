@@ -247,18 +247,23 @@ def guide_table(book, transcript, pending):
     _options(g, words[:row_marker.start()] if row_marker else words)
     if g.dynamic and not empty:
         if g.group is None:
-            return ask("group", f"¿Por qué columna agrupo los registros de {g.source or g.area}? "
-                                f"{headings}. Puedes decir «por {g.headers[0]}».")
+            return ask("group", f"Para organizar los datos de {g.source or g.area}, tengo estas columnas. "
+                                f"{headings}. ¿Cómo quieres agruparlos? Por ejemplo, «por {g.headers[0]}».")
         if not g.operation or g.measure is None:
             sample = g.rows or next((p[3] for p in PROFILES if p[0] == g.area), [])
             numeric = [h for i, h in enumerate(g.headers) if i != g.group and
                        (not sample or all(type(r[i]) in (int, float) for r in sample))]
-            options = (f" Puedes pedir suma, promedio, máximo o mínimo. Por ejemplo, «suma {numeric[0]}». "
-                       f"Puedes elegir entre {', '.join(numeric)}.") if numeric else ""
-            return ask("measure", f"Agruparé por {g.headers[g.group]}. ¿Qué calculo? Di «cuenta registros».{options}")
+            if numeric:
+                fields = ", ".join(numeric[:-1]) + " o " + numeric[-1] if len(numeric) > 1 else numeric[0]
+                return ask("measure", f"De acuerdo, por {g.headers[g.group]}. ¿Qué quieres calcular? "
+                           f"Puedo contar registros o calcular la suma, el promedio, el mínimo o el máximo de {fields}. "
+                           f"Por ejemplo, «suma {numeric[0]}».")
+            return ask("measure", f"Voy a agrupar por {g.headers[g.group]}. ¿Quieres saber cuántos hay en cada grupo? "
+                       "Dime «cuenta registros».")
         if not g.rows:
-            return ask("rows", f"Di «fila» y los valores en este orden, {headings}. Sepáralos con la palabra coma. "
-                               "Puedes repetir «fila», pedir «ejemplo» o decir «solo plantilla».")
+            return ask("rows", f"Ahora dime los datos. Empieza con «fila» y sigue este orden. {headings}. "
+                               "Separa los valores diciendo «coma». Si prefieres practicar, di «ejemplo», "
+                               "o pide «solo plantilla» para dejarla vacía.")
     elif not g.rows and not empty and not (g.stage == "confirm" and words in ("si", "acepto", "correcto", "confirmar", "asi esta bien")):
         return ask("confirm", f"Para {g.area} propongo {headings}. ¿Te sirven? Di «sí» para crearla vacía, "
                               "«ejemplo» para usar datos ficticios o «columnas» y tus títulos separados por coma.")

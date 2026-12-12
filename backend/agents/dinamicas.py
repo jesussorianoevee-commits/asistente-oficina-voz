@@ -89,7 +89,8 @@ def refresh(book, new, notes):
     if new:
         book.pivots.append(new)
     for spec in book.pivots:
-        cells = summarize(spec, *dataset(book.sheets[spec.source]))
+        headers, rows = dataset(book.sheets[spec.source])
+        cells = summarize(spec, headers, rows)
         old = book.sheets[spec.target]
         if old == cells and spec != new:
             continue
@@ -98,11 +99,15 @@ def refresh(book, new, notes):
         for chart in book.charts:
             if chart["sheet"] == spec.target and chart["data"] == f"A1:B{len(old)//2-1}":
                 chart["data"] = f"A1:B{end-1}"
-        action = "Generé" if spec == new else "Actualicé"
+        action = "Generé la tabla" if spec == new else "Actualicé la tabla"
         total = round(cells[f"B{end}"], 6)
         total = int(total) if int(total) == total else total
-        notes.append(f"{action} {spec.target} con datos de {spec.source}. {cells['B1']} por {cells['A1']}. "
-                     f"{end-2} {'grupo' if end == 3 else 'grupos'}. Total general, {total}.")
+        metric = {"sum": "La suma total", "average": "El promedio general", "min": "El mínimo",
+                  "max": "El máximo", "count": "El número de registros"}[spec.operation]
+        subject = "" if spec.operation == "count" else f" de {headers[spec.measure]}"
+        notes.append(f"{action} {spec.target} con los datos de {spec.source}. "
+                     f"Al agrupar por {cells['A1']}, encontré {end-2} {'grupo' if end == 3 else 'grupos'}. "
+                     f"{metric}{subject} es {total}.")
         if spec == new:
             notes.append("Di «lee la tabla», «agrega fila» o «descarga Excel».")
 

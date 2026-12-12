@@ -1,5 +1,6 @@
 import { plainText, reader } from "./lectura.js";
 import { filePicker } from "./archivos.js";
+import { chosenVoice, createSpeaker, money, natural, rates, sample, spanishVoices, standardRate, voiceLabel } from "./voz.js";
 
 const byId = (id) => document.getElementById(id);
 const sessionForm = byId("session");
@@ -270,6 +271,7 @@ function updateControls() {
   byId("table-capture").hidden = !capturing;
   byId("table-preview").textContent = tableParts?.join(" ") || "Di los encabezados y las filas. Termina con «fin de tabla».";
   byId("change-mode").disabled = busy;
+  byId("voice-settings").disabled = !synthesis || blocked || capturing || selecting;
   byId("confirm-file").hidden = byId("cancel-file").hidden = !picker.confirming();
   byId("send").disabled = busy || Boolean(pending);
   byId("mode").disabled = busy || picker.confirming() || capturing;
@@ -285,7 +287,7 @@ function showRevision() {
 }
 
 function listen() {
-  if (!recognition || !handsFree || listening || speaking || busy || pending || selecting) return;
+  if (!recognition || !handsFree || listening || speaking || busy || pending || selecting || voiceDialog.open) return;
   try {
     voiceDetected = false;
     recognition.start();
@@ -304,31 +306,99 @@ function stopVoice(message) {
   updateControls();
 }
 
-// Windows y Android no siempre respetan lang sin una voz elegida: se toma la de México o cualquier español.
-// Las voces neuronales gratis del sistema suenan mucho más naturales: Edge trae «Microsoft Dalia/Jorge Online
-// (Natural)», Chrome las «Google español», Android las de Google. Se ordenan de mejor a peor.
-function spanishVoices() {
-  const score = (v) => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) +
-    (/^es[-_]MX$/i.test(v.lang) ? 1 : 0) + (v.localService ? 0 : 0.5);
-  return (synthesis?.getVoices() || []).filter((v) => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => score(b) - score(a));
+const voiceDialog = byId("voice-dialog");
+const voiceChoice = byId("voice-choice");
+const speedChoice = byId("voice-speed");
+const voiceTip = byId("voice-tip");
+let voiceName = "", rate = standardRate;
+try {
+  voiceName = localStorage.getItem("oficina_voz") || "";
+  const saved = Number(localStorage.getItem("oficina_ritmo"));
+  if (rates.includes(saved)) rate = saved;
+} catch { /* El modo privado puede bloquear el almacenamiento. */ }
+
+function setVoice(name, speed) {
+  voiceName = name;
+  rate = speed;
+  try {
+    localStorage.setItem("oficina_voz", name);
+    localStorage.setItem("oficina_ritmo", String(speed));
+  } catch { /* Durante esta visita sigue funcionando. */ }
 }
 
-let voiceName = localStorage.getItem("oficina_voz") || "";
-function spanishVoice() {
-  const voices = spanishVoices();
-  return voices.find((v) => v.name === voiceName) || voices[0] || null;
+function voiceCommand(plain) {
+  if (!synthesis) return null;
+  const voices = spanishVoices(synthesis);
+  const current = chosenVoice(voices, voiceName);
+  if (/^(prueba|probar|escuchar?|muestra de) (?:la |tu )?voz$/.test(plain)) return sample;
+  if (/^(?:habla |lee |un poco )?mas (?:lento|despacio|rapido)$/.test(plain)) {
+    const slower = !plain.endsWith("rapido");
+    const speed = rates[rates.indexOf(rate) + (slower ? -1 : 1)];
+    if (!speed) return "Ya estoy en el límite de velocidad.";
+    setVoice(voiceName, speed);
+    return slower ? "Claro, vamos un poco más despacio." : "De acuerdo, voy un poco más rápido.";
+  }
+  if (/^(?:velocidad|ritmo) normal$/.test(plain)) {
+    setVoice(voiceName, standardRate);
+    return "Volvemos al ritmo habitual.";
+  }
+  if (/^(?:(?:usa|pon|quiero|cambia a) (?:la |una )?)?voz (?:mas )?(?:natural|mexicana|de mexico|local|automatica)$/.test(plain)) {
+    const mexican = /mexicana|mexico/.test(plain), local = plain.endsWith("local");
+    const match = voices.find(v => mexican ? /^es[-_]mx$/i.test(v.lang) : !local || v.localService);
+    if (!match) return "No encontré esa voz en este navegador. Puedes probar otra en Ajustar voz.";
+    if (plain.endsWith("natural") && !natural(match)) {
+      return "Este navegador no identifica ninguna voz como natural. Di «otra voz» para escuchar otra opción.";
+    }
+    setVoice(mexican || local ? match.name : "", rate);
+    return "Voy a usar " + voiceLabel(match) + ". " + sample;
+  }
+  if (/^(?:cambia(?:r)? (?:la |de )?voz|otra voz|siguiente voz|cambia de voz)$/.test(plain)) {
+    if (voices.length < 2) return "No tengo otra voz en español disponible en este navegador.";
+    const next = voices[(voices.indexOf(current) + 1) % voices.length];
+    setVoice(next.name, rate);
+    return "Esta es " + voiceLabel(next) + ". " + sample;
+  }
+  return null;
 }
 
-function nextVoice() {
-  const voices = spanishVoices();
-  if (voices.length < 2) return "Este navegador solo tiene una voz en español. En Edge hay voces más naturales.";
-  const current = voices.indexOf(spanishVoice());
-  const next = voices[(current + 1) % voices.length];
-  voiceName = next.name;
-  localStorage.setItem("oficina_voz", voiceName);
-  return `Ahora hablo con la voz ${next.name.replace(/\(.*?\)|Microsoft|Google|Online|Natural|-.*$/gi, "").trim() || next.name}. ` +
-    `Voz ${(current + 1) % voices.length + 1} de ${voices.length}.`;
+function fillVoices(preferred) {
+  const voices = spanishVoices(synthesis);
+  const auto = voices.length ? "Automática · " + voiceLabel(voices[0]) : "Voz del navegador en español";
+  voiceChoice.replaceChildren(new Option(auto, ""), ...voices.map(v => new Option(voiceLabel(v), v.name)));
+  voiceChoice.value = voices.some(v => v.name === preferred) ? preferred : "";
+  voiceTip.textContent = voices.some(natural) ? "Tu elección se guarda en este navegador." :
+    voices.length ? "Solo hay voces estándar disponibles. Puedes probar la aplicación en Edge para buscar más opciones." :
+      "El navegador todavía no ofrece voces en español. Puedes probar la voz predeterminada.";
 }
+
+for (const speed of rates) {
+  const label = speed === standardRate ? "Conversación" : speed < standardRate ? "Pausada" : "Ágil";
+  speedChoice.add(new Option(label + " · " + Math.round(speed * 100) + " %", String(speed)));
+}
+byId("voice-settings").disabled = !synthesis;
+byId("voice-settings").addEventListener("click", () => {
+  silence();
+  fillVoices(voiceName);
+  speedChoice.value = String(rate);
+  voiceDialog.showModal();
+  if (listening) recognition.abort();
+});
+synthesis?.addEventListener?.("voiceschanged", () => {
+  if (voiceDialog.open) fillVoices(voiceChoice.value);
+});
+byId("voice-sample").addEventListener("click", () => {
+  if (speaking) return silence();
+  speaking = true;
+  byId("voice-sample").textContent = "Detener muestra";
+  speaker.play(sample, voiceChoice.value, Number(speedChoice.value));
+});
+for (const choice of [voiceChoice, speedChoice]) choice.addEventListener("change", silence);
+byId("voice-save").addEventListener("click", () => {
+  setVoice(voiceChoice.value, Number(speedChoice.value));
+  voiceDialog.close();
+});
+byId("voice-cancel").addEventListener("click", () => voiceDialog.close());
+voiceDialog.addEventListener("close", interrupt);
 
 const isAndroid = /Android/i.test(navigator.userAgent);
 const MIC_BLOCKED = isAndroid
@@ -340,78 +410,56 @@ const MIC_BLOCKED = isAndroid
 
 let lastMessage = "";
 const SPEECH_ERROR = "Se interrumpió la lectura. Pulsa Repetir o usa tu lector de pantalla.";
-let rate = 1;
-let speechId = 0, speechTimer, silentTurns = 0;
+let silentTurns = 0;
+const speaker = createSpeaker({
+  synthesis,
+  makeUtterance: text => new SpeechSynthesisUtterance(text),
+  onStart() {
+    if (byId("voice-status").textContent === SPEECH_ERROR) byId("voice-status").textContent = "Lectura reanudada.";
+  },
+  onFinish(continuous) {
+    speaking = false;
+    byId("voice-sample").textContent = "Escuchar muestra";
+    if (continuous) {
+      const next = reading.next();
+      if (next) return announce(next, true);
+    }
+    listen();
+  },
+  onError(message) {
+    speaking = false;
+    byId("voice-sample").textContent = "Escuchar muestra";
+    if (voiceDialog.open) {
+      voiceTip.textContent = "No pude reproducir la muestra. Prueba otra voz en español.";
+      return;
+    }
+    byId("voice-status").textContent = SPEECH_ERROR;
+    if (welcomeOpen) byId("welcome-status").textContent = message + " " + SPEECH_ERROR;
+    listen();
+  },
+});
+
 function silence() {
-  speechId++;
-  clearTimeout(speechTimer);
   speaking = false;
-  synthesis?.cancel();
+  speaker.stop();
+  byId("voice-sample").textContent = "Escuchar muestra";
 }
-function announce(message, continuous = false) {
+
+function announce(message, continuous = false, remember = true) {
   silence();
   updateControls();
   if (picker.confirming()) byId("confirm-file").focus();
-  if (message) lastMessage = message;
+  if (message && remember) lastMessage = message;
   const status = byId(welcomeOpen ? "welcome-status" : "status");
   status.textContent = welcomeOpen && message === WELCOME ? "" : message;
   status.scrollTop = 0;
-  if (!synthesis || !byId("narration").checked || !message) {
+  if (!synthesis || !byId("narration").checked || !message || voiceDialog.open) {
     listen();
     return;
   }
   speaking = true;
   if (listening) recognition.abort();
-  const id = speechId;
-  const parts = message.match(/[\s\S]{1,155}(?:\s|$)|[\s\S]{1,155}/g);
-  let voice = spanishVoice(), retried = false;
-  function speakPart(i) {
-    if (id !== speechId) return;
-    if (i === parts.length) {
-      speaking = false;
-      if (continuous) {
-        const next = reading.next();
-        if (next) return announce(next, true);
-      }
-      listen();
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(parts[i]);
-    utterance.lang = voice?.lang || "es-MX";
-    if (voice) utterance.voice = voice;
-    utterance.rate = rate;
-    utterance.onstart = () => {
-      if (id === speechId && byId("voice-status").textContent === SPEECH_ERROR) {
-        byId("voice-status").textContent = "Lectura reanudada.";
-      }
-    };
-    utterance.onend = () => {
-      if (id !== speechId) return;
-      clearTimeout(speechTimer);
-      speakPart(i + 1);
-    };
-    utterance.onerror = (event) => {
-      if (id !== speechId) return;
-      if (!retried && !["not-allowed", "canceled", "interrupted"].includes(event?.error)) {
-        const local = spanishVoices().find(v => v.localService && v.name !== voice?.name);
-        if (local || voice) {
-          retried = true;
-          voice = local || null;
-          clearTimeout(speechTimer);
-          utterance.onend = utterance.onerror = utterance.onstart = null;
-          synthesis.cancel();
-          return speakPart(i);
-        }
-      }
-      silence();
-      byId("voice-status").textContent = SPEECH_ERROR;
-      if (welcomeOpen) byId("welcome-status").textContent = message + " " + SPEECH_ERROR;
-      listen();
-    };
-    speechTimer = setTimeout(utterance.onerror, 12000 + parts[i].length * 170 / rate);
-    synthesis.speak(utterance);
-  }
-  speakPart(0);
+  speaker.play(message, voiceName, rate, continuous);
 }
 
 function interrupt() {
@@ -487,6 +535,7 @@ async function send() {
       throw new Error("Respuesta fuera del contrato");
     }
     const dictated = pending.mode === "dictation";
+    const alreadyAsking = clarifying;
     message = showResult(result);
     pending = null;
     if (dictated) byId("mode").value = "command";
@@ -512,7 +561,7 @@ async function send() {
     if (result.status === "ok" && result.changes.some(c => c.chart) && !message.includes("Deshice")) {
       message += " Di «lee la gráfica» para escuchar los valores.";
     }
-    if (clarifying && !message.includes("cancelar")) message += " También puedes decir «cancelar».";
+    if (clarifying && !alreadyAsking && !message.includes("cancelar")) message += " Para salir, di «cancelar».";
     else if (result.changes.length && accountMode === "visual" && !message.includes("Deshice")) {
       message += " Para revertirlo di «deshacer».";
     }
@@ -532,7 +581,7 @@ function spoken(sheet, ref) {
   if (value === undefined || value === null || value === "") return "vacía";
   if (typeof value !== "number") return String(value);
   const format = sheetStyles(sheet)[ref]?.number;
-  if (format === "currency") return `${NUMBER.format(value)} pesos`;
+  if (format === "currency") return money(value);
   return showValue(value, format);
 }
 
@@ -564,15 +613,12 @@ function help() {
     ? "Di «lee el documento», «siguiente párrafo», «cambia el párrafo dos por» y tu texto, o «agrega un párrafo»."
     : "Di «tabla dinámica» para resumir datos o «plantilla de MRO» para empezar. También puedes decir «tabla de ventas enero cien febrero doscientos con total y gráfica de barras». Para hacer pausas di «dictar tabla». Prueba «lee la fila dos», «lee la gráfica» o «cambia be dos a veinte».";
   return "Para abrir un Excel o Word di «sube archivo» o «vincula una carpeta». " + edit +
-    " Para localizar texto di «busca» y una palabra. Di «lee todo de corrido», «sigue», «repite», «dónde estoy», «deshacer» o «descarga una copia». Escape interrumpe la lectura.";
+    " Para ajustar mi voz di «voz natural», «otra voz» o «más despacio». Para buscar, di «busca» y una palabra. También puedes decir «sigue», «repite», «deshacer» o «descarga una copia». Escape detiene la lectura.";
 }
 
 function readAloud(plain) {
   if (/^(repite|repitelo|repitemelo|otra vez|que dijiste)$/.test(plain)) return lastMessage || help();
   if (/^(ayuda|que puedo decir|que puedo hacer|indicaciones|comandos)$/.test(plain)) return help();
-  if (/^(cambia|cambiar|otra) (la )?voz$|^cambia de voz$/.test(plain)) return nextVoice();
-  if (/^(mas lento|habla mas lento)$/.test(plain)) { rate = Math.max(0.6, rate - 0.2); return "Hablo más lento."; }
-  if (/^(mas rapido|habla mas rapido)$/.test(plain)) { rate = Math.min(1.8, rate + 0.2); return "Hablo más rápido."; }
   return reading.read(plain, book, shownSheet);
 }
 
@@ -698,6 +744,10 @@ function submit(value, voice = false) {
     if (/^(activa|enciende|desactiva|apaga) (?:la )?(?:voz|lectura|guia)$/.test(plain)) {
       byId("narration").checked = /^(activa|enciende)/.test(plain);
       return announce(byId("narration").checked ? "Guía activada. Di «ayuda» para oír ejemplos." : "Guía desactivada.");
+    }
+    if (!picker.confirming()) {
+      const setting = voiceCommand(plain);
+      if (setting) return announce(setting, false, false);
     }
     if (picker.confirming() || !clarifying) {
       if (picker.handle(plain, voice)) return;
@@ -864,12 +914,12 @@ sessionForm.addEventListener("submit", async (event) => {
     }
     session = { id: session_id, revision };
     message = demo
-      ? `Demo de ventas abierta, con las hojas Ventas y Presupuesto. Revisión ${revision}.`
-      : "Hoja en blanco lista. Estás en Hoja1, celda A1. Dicta tu tabla.";
+      ? "Ya abrí la demostración. Tienes dos hojas, Ventas y Presupuesto."
+      : "Ya puedes empezar. Estás en la celda A1 de la primera hoja.";
     await refreshBook();
     if (accountMode === "visual") {
       if (!autoMic && recognition) message += " Pulsa Alt y M para activar el micrófono.";
-      message += " Di «dictar tabla», «sube archivo» o «ayuda». Escape detiene la lectura.";
+      message += " ¿Qué quieres hacer? Puedes decir «dictar tabla», «sube archivo» o «ayuda».";
     }
   } catch {
     message = "No se pudo iniciar la sesión. Inténtalo de nuevo.";
@@ -905,7 +955,7 @@ if (recognition) {
     byId("voice-status").textContent = "Escuchando.";
   };
   recognition.onresult = (event) => {
-    if (speaking || selecting || !handsFree) return;
+    if (speaking || selecting || !handsFree || voiceDialog.open) return;
     silentTurns = 0;
     if (welcomeOpen) {
       voiceDetected = true;
@@ -934,7 +984,7 @@ if (recognition) {
   };
   recognition.onend = () => {
     listening = false;
-    if (!handsFree || selecting) return;
+    if (!handsFree || selecting || voiceDialog.open) return;
     if (busy || speaking || pending) {
       byId("voice-status").textContent = "Micrófono en pausa mientras se procesa la solicitud.";
     } else if (!voiceDetected && ++silentTurns >= 3) {
@@ -1050,6 +1100,7 @@ void enterAccount();
 
 // Escape calla la lectura en curso (el micrófono vuelve a escuchar).
 document.addEventListener("keydown", (event) => {
+  if (voiceDialog.open) return;
   if (event.key === "Escape") interrupt();
   if (event.altKey && event.key.toLowerCase() === "m" && recognition && (session || welcomeOpen)) {
     event.preventDefault();

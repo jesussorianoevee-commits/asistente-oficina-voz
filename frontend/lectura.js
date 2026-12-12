@@ -1,3 +1,5 @@
+import { chunks } from "./voz.js";
+
 export const plainText = (text) => text.toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,_\-]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -31,7 +33,8 @@ export function reader({ extent, row, spoken, columnName, chart, selectSheet }) 
     return text + (pages.length > 1 ? " Fin de la lectura." : "");
   }
   function add(sheet, label, text, target) {
-    const parts = String(text).match(/[\s\S]{1,320}(?:\s|$)|[\s\S]{1,320}/g) || [""];
+    const parts = chunks(String(text), 320);
+    if (!parts.length) parts.push("");
     parts.forEach((part, i) => pages.push({
       sheet, target, label, text: `${label}${i ? ", continuación" : ""}. ${part.trim()}`,
     }));
